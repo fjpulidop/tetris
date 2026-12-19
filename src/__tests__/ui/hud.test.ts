@@ -121,6 +121,52 @@ describe('HUD piece counters', () => {
   })
 })
 
+describe('HUD sprint', () => {
+  function texts(hud: HUD): string[] {
+    const out: string[] = []
+    const walk = (n: any) => { if (typeof n.text === 'string') out.push(n.text); (n.children ?? []).forEach(walk) }
+    walk((hud as any).container)
+    return out
+  }
+
+  it('C2/C14/C15: shows x/40 progress and an mm:ss.cc timer in sprint', () => {
+    const hud = makeHud()
+    hud.update({ ...createGameState('sprint'), lines: 7, elapsedMs: 83456 })
+    const t = texts(hud)
+    expect(t).toContain('7/40')
+    expect(t).toContain('01:23.45')
+    expect((hud as any).timerText.visible).toBe(true)
+  })
+
+  it('C18: counter never exceeds 40', () => {
+    const hud = makeHud()
+    hud.update({ ...createGameState('sprint'), lines: 43 })
+    expect(texts(hud)).toContain('40/40')
+  })
+
+  it('C2: timer starts at 00:00.00', () => {
+    const hud = makeHud()
+    hud.update(createGameState('sprint'))
+    expect(texts(hud)).toContain('00:00.00')
+    expect(texts(hud)).toContain('0/40')
+  })
+
+  it('C8: normal mode HUD shows plain lines and no timer', () => {
+    const hud = makeHud()
+    hud.update({ ...createGameState(), lines: 7 })
+    expect(texts(hud)).toContain('7')
+    expect(texts(hud)).not.toContain('7/40')
+    expect((hud as any).timerText.visible).toBe(false)
+  })
+
+  it('C16: switching mode with the same line count refreshes the label', () => {
+    const hud = makeHud()
+    hud.update(createGameState())
+    hud.update(createGameState('sprint'))
+    expect(texts(hud)).toContain('0/40')
+  })
+})
+
 describe('HUD combo notice', () => {
   beforeEach(() => {
     vi.useFakeTimers()

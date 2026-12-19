@@ -45,7 +45,20 @@ export interface GameState {
   pieceCounts: PieceCounts
   /** Line-clear plays this game, by lines cleared at once (1-4). */
   lineClears: LineClearCounts
+  /** 'normal' = classic game; 'sprint' = clear SPRINT_LINES lines as fast as possible. */
+  mode: GameMode
+  /** Sprint only: milliseconds elapsed since the first move/fall of the first piece. */
+  elapsedMs: number
+  /** Sprint only: true once the stopwatch has started. */
+  timerStarted: boolean
+  /** Sprint only: true when the game ended by reaching SPRINT_LINES (not a top-out). */
+  sprintDone: boolean
 }
+
+export type GameMode = 'normal' | 'sprint'
+
+/** Lines to clear to finish a Sprint. */
+export const SPRINT_LINES = 40
 
 /** Number of line-clear plays per size: 1 = single, 2 = double, 3 = triple, 4 = quadruple. */
 export type LineClearCounts = Record<1 | 2 | 3 | 4, number>
@@ -144,7 +157,7 @@ function scoreForLines(count: number, level: number): number {
 /**
  * Create the initial game state. Spawns the first active piece immediately.
  */
-export function createGameState(): GameState {
+export function createGameState(mode: GameMode = 'normal'): GameState {
   // Start the bag and draw the first two pieces
   const initialBag = shuffleBag(ALL_PIECE_TYPES)
   const { type: firstType, bag: bag1 } = drawFromBag(initialBag)
@@ -167,6 +180,10 @@ export function createGameState(): GameState {
     holdUsed: false,
     pieceCounts: emptyPieceCounts(),
     lineClears: emptyLineClears(),
+    mode,
+    elapsedMs: 0,
+    timerStarted: false,
+    sprintDone: false,
   }
 }
 
@@ -188,6 +205,61 @@ export function createGameState(): GameState {
  * 9. Spawn next piece (or game-over if blocked)
  */
 export function updateGameState(
+  state: GameState,
+  actions: GameAction[],
+  dtMs: number
+): { state: GameState; events: GameEvent[] } {
+  const result = stepGameState(state, actions, dtMs)
+  return state.mode === 'sprint' ? applySprintRules(state, actions, dtMs, result) : result
+}
+
+/** Actions that count as "the first move" for starting the Sprint stopwatch. */
+const TIMER_START_ACTIONS: GameAction[] = [
+  GameAction.MoveLeft,
+  GameAction.MoveRight,
+  GameAction.RotateCW,
+  GameAction.RotateCCW,
+  GameAction.SoftDrop,
+  GameAction.HardDrop,
+  GameAction.Hold,
+]
+
+/**
+ * Sprint layer over the normal step: fixed level 1 (gravity of level 1, no
+ * level-ups), stopwatch, and finish as soon as the piece that completes
+ * SPRINT_LINES locks (the clock stops on that very tick).
+ */
+function applySprintRules(
+  before: GameState,
+  actions: GameAction[],
+  dtMs: number,
+  result: { state: GameState; events: GameEvent[] }
+): { state: GameState; events: GameEvent[] } {
+  if (before.phase !== 'playing') return result
+  let next = result.state
+  if (next.phase === 'paused') return result // pause freezes the stopwatch
+
+  let events = result.events.filter((e) => e.type !== 'level-up')
+  const moved =
+    actions.some((a) => TIMER_START_ACTIONS.includes(a)) ||
+    events.some((e) => e.type === 'piece-lock') ||
+    next.activePiece?.row !== before.activePiece?.row
+  const timerStarted = before.timerStarted || moved
+  next = {
+    ...next,
+    level: 1,
+    timerStarted,
+    elapsedMs: before.elapsedMs + (timerStarted ? dtMs : 0),
+  }
+
+  if (next.lines >= SPRINT_LINES) {
+    events = events.filter((e) => e.type !== 'game-over')
+    next = { ...next, activePiece: null, phase: 'gameover', sprintDone: true }
+  }
+  return { state: next, events }
+}
+
+function stepGameState(
   state: GameState,
   actions: GameAction[],
   dtMs: number

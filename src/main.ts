@@ -34,6 +34,8 @@ import { HUD } from './ui/hud.js'
 import { MainMenu } from './ui/mainMenu.js'
 import { GameOverOverlay } from './ui/gameOverOverlay.js'
 import { PauseModal } from './ui/pauseModal.js'
+import { SprintResultOverlay } from './ui/sprintResult.js'
+import { loadBestTime, submitSprintTime } from './storage/sprintTime.js'
 import { GameAction } from './engine/types.js'
 
 // Audio
@@ -155,6 +157,7 @@ async function main(): Promise<void> {
 
     mainMenu?.resize(window.innerWidth, window.innerHeight)
     gameOverOverlay.resize(window.innerWidth, window.innerHeight)
+    sprintResult.resize(window.innerWidth, window.innerHeight)
   }
 
   // Main menu — rendered on top of everything; destroyed on first Start action
@@ -164,6 +167,9 @@ async function main(): Promise<void> {
 
   const gameOverOverlay = new GameOverOverlay(modalContainer)
   gameOverOverlay.onReturnToMenu = () => navigateToTitle()
+  const sprintResult = new SprintResultOverlay(modalContainer)
+  sprintResult.onRetry = () => restartGame()
+  sprintResult.onReturnToMenu = () => navigateToTitle()
   // While typing initials, key presses must not become game actions.
   gameOverOverlay.onEntryActiveChange = (active) => keyboard.setSuspended(active)
 
@@ -272,6 +278,9 @@ async function main(): Promise<void> {
       if (e.code === 'Escape') {
         e.preventDefault()
         handleExit()
+      } else if (e.code === 'KeyS') {
+        e.preventDefault()
+        mainMenu?.requestSprint()
       }
     }
     window.addEventListener('keydown', handler)
@@ -316,13 +325,15 @@ async function main(): Promise<void> {
     audioManager.onPhaseChange('playing')  // restart BGM from beginning
     removePauseBlur()
     pauseModal.hide()
+    sprintResult.hide()
 
     if (removePauseKeyListener !== null) {
       removePauseKeyListener()
       removePauseKeyListener = null
     }
 
-    const fresh = createGameState()
+    // Retry/restart keeps the current mode (Sprint restarts as a fresh Sprint)
+    const fresh = createGameState(state.mode)
     const result = updateGameState(fresh, [GameAction.Start], 0)
     state = result.state
     prevPhase = state.phase
@@ -342,6 +353,7 @@ async function main(): Promise<void> {
     removePauseBlur()
     pauseModal.hide()
     gameOverOverlay.hide()
+    sprintResult.hide()
 
     if (removePauseKeyListener !== null) {
       removePauseKeyListener()
@@ -393,7 +405,15 @@ async function main(): Promise<void> {
         ...(mainMenu?.flushActions() ?? []),
       ]
       // Records screen open over the menu: nothing may start the game
+      const sprintRequested = mainMenu?.takeSprintRequest() ?? false
       if (mainMenu?.isShowingRecords() === true) bufferedActions = []
+      if (
+        state.phase === 'intro' &&
+        sprintRequested &&
+        bufferedActions.includes(GameAction.Start)
+      ) {
+        state = createGameState('sprint')
+      }
       const heldActions = [
         ...keyboard.getHeldActions(LOGIC_TICK_MS),
         ...touchInput.getHeldActions(LOGIC_TICK_MS),
@@ -466,7 +486,15 @@ async function main(): Promise<void> {
 
     const justGameOver = prevPhase !== 'gameover' && currentPhase === 'gameover'
 
-    if (justGameOver) {
+    if (justGameOver && state.mode === 'sprint') {
+      // Sprint: never touches the score table; a time is saved only on completion
+      const timeMs = state.sprintDone ? state.elapsedMs : null
+      const submit =
+        timeMs !== null
+          ? submitSprintTime(timeMs)
+          : { isRecord: false, best: loadBestTime() }
+      sprintResult.show({ timeMs, bestMs: submit.best, isRecord: submit.isRecord })
+    } else if (justGameOver) {
       gameOverOverlay.show(state.score, state.lines, {
         pieceCounts: state.pieceCounts,
         lineClears: state.lineClears,

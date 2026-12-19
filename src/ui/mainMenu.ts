@@ -15,6 +15,7 @@ import type { Application, Filter, Ticker } from 'pixi.js'
 import { GlowFilter } from '@pixi/filter-glow'
 import { GameAction } from '../engine/types.js'
 import { formatRecords, loadScores } from '../storage/highScores.js'
+import { formatTime, loadBestTime } from '../storage/sprintTime.js'
 
 /** The display title shown on the main menu. */
 const GAME_TITLE = 'BLOCK DROP'
@@ -41,6 +42,9 @@ export class MainMenu {
   private recordsBody: Text
   private recordsBackButton: Container
   private recordsOpen = false
+  private sprintButton: Container
+  private bestText: Text
+  private sprintRequested = false
   private menuActionBuffer: GameAction[] = []
   private ticker: Ticker
   private _elapsed = 0
@@ -133,6 +137,20 @@ export class MainMenu {
     this.recordsPanel.addChild(this.recordsBackButton)
     this.container.addChild(this.recordsPanel)
 
+    // Sprint button — added last so earlier button indices are unchanged.
+    // Starts the game like PLAY, flagged as Sprint (see takeSprintRequest()).
+    this.sprintButton = this.buildButton('SPRINT')
+    this.sprintButton.on('pointerup', () => this.requestSprint())
+    this.container.addChild(this.sprintButton)
+
+    this.bestText = new Text({
+      text: '',
+      style: new TextStyle({ fontSize: 16, fill: 0xaaaaff, fontFamily: FONT_FAMILY }),
+    })
+    this.bestText.anchor.set(0.5)
+    this.container.addChild(this.bestText)
+    this.refreshBest()
+
     // Register ticker for pulsing title animation
     app.ticker.add(this.onTick)
 
@@ -177,6 +195,24 @@ export class MainMenu {
   // ---------------------------------------------------------------------------
   // Public API
   // ---------------------------------------------------------------------------
+
+  /** Start a Sprint game (same path as PLAY, flagged as Sprint). */
+  requestSprint(): void {
+    this.sprintRequested = true
+    this.menuActionBuffer.push(GameAction.Start)
+  }
+
+  /** True (once) if the pending Start was a Sprint request; clears the flag. */
+  takeSprintRequest(): boolean {
+    const r = this.sprintRequested
+    this.sprintRequested = false
+    return r
+  }
+
+  /** Re-read the best Sprint time from storage and show it. */
+  refreshBest(): void {
+    this.bestText.text = `SPRINT BEST ${formatTime(loadBestTime())}`
+  }
 
   /** Whether the records screen is currently shown over the menu. */
   isShowingRecords(): boolean {
@@ -234,8 +270,11 @@ export class MainMenu {
     }
 
     resizeButton(this.playButton, width / 2, height * 0.56)
-    resizeButton(this.recordsButton, width / 2, height * 0.56 + 70)
-    resizeButton(this.exitButton, width / 2, height * 0.56 + 140)
+    resizeButton(this.sprintButton, width / 2, height * 0.56 + 70)
+    resizeButton(this.recordsButton, width / 2, height * 0.56 + 140)
+    resizeButton(this.exitButton, width / 2, height * 0.56 + 210)
+    this.bestText.x = width / 2
+    this.bestText.y = height * 0.56 - 50
     resizeButton(this.recordsBackButton, width / 2, height * 0.8)
 
     this.recordsBackground.clear()
@@ -248,7 +287,7 @@ export class MainMenu {
 
     // Position fallback message below buttons
     this.fallbackText.x = width / 2
-    this.fallbackText.y = height * 0.56 + 220
+    this.fallbackText.y = height * 0.56 + 290
   }
 
   /**
