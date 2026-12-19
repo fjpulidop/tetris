@@ -433,3 +433,34 @@ describe('MainMenu — Sprint', () => {
     vi.unstubAllGlobals()
   })
 })
+
+describe('MainMenu — Zen', () => {
+  function build() {
+    const stage = makeStage()
+    const menu = new MainMenu(stage as never, makeApp() as never)
+    return { stage, menu }
+  }
+  function buttonByLabel(root: FakeContainer, label: string): FakeContainer {
+    const found = collectInteractives(root).find((b) => b.children.some((c) => c.text === label))
+    if (!found) throw new Error('no button ' + label)
+    return found
+  }
+
+  it('ZEN button exists and starts a zen game; PLAY and SPRINT do not flag zen', () => {
+    const { stage, menu } = build()
+    const root = stage.children[0]!
+    const zen = buttonByLabel(root, 'ZEN')
+    expect(zen.y).toBeGreaterThan(buttonByLabel(root, 'SPRINT').y)
+    expect(zen.y).toBeLessThan(buttonByLabel(root, 'RECORDS').y)
+    buttonByLabel(root, 'PLAY').emit('pointerup')
+    expect(menu.flushActions()).toEqual([GameAction.Start])
+    expect(menu.takeZenRequest()).toBe(false)
+    buttonByLabel(root, 'SPRINT').emit('pointerup')
+    menu.flushActions()
+    expect(menu.takeZenRequest()).toBe(false)
+    zen.emit('pointerup')
+    expect(menu.flushActions()).toEqual([GameAction.Start])
+    expect(menu.takeZenRequest()).toBe(true)
+    expect(menu.takeZenRequest()).toBe(false)
+  })
+})

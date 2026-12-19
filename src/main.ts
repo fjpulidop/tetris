@@ -281,6 +281,9 @@ async function main(): Promise<void> {
       } else if (e.code === 'KeyS') {
         e.preventDefault()
         mainMenu?.requestSprint()
+      } else if (e.code === 'KeyZ') {
+        e.preventDefault()
+        mainMenu?.requestZen()
       }
     }
     window.addEventListener('keydown', handler)
@@ -322,6 +325,7 @@ async function main(): Promise<void> {
    */
   function restartGame(): void {
     audioManager.onPhaseChange('intro')    // stop BGM and reset bgmSoundId
+    audioManager.setZen(state.mode === 'zen')
     audioManager.onPhaseChange('playing')  // restart BGM from beginning
     removePauseBlur()
     pauseModal.hide()
@@ -406,6 +410,7 @@ async function main(): Promise<void> {
       ]
       // Records screen open over the menu: nothing may start the game
       const sprintRequested = mainMenu?.takeSprintRequest() ?? false
+      const zenRequested = mainMenu?.takeZenRequest() ?? false
       if (mainMenu?.isShowingRecords() === true) bufferedActions = []
       if (
         state.phase === 'intro' &&
@@ -413,6 +418,12 @@ async function main(): Promise<void> {
         bufferedActions.includes(GameAction.Start)
       ) {
         state = createGameState('sprint')
+      } else if (
+        state.phase === 'intro' &&
+        zenRequested &&
+        bufferedActions.includes(GameAction.Start)
+      ) {
+        state = createGameState('zen')
       }
       const heldActions = [
         ...keyboard.getHeldActions(LOGIC_TICK_MS),
@@ -437,6 +448,7 @@ async function main(): Promise<void> {
 
       // Detect intro → playing transition: destroy main menu and reveal HUD
       if (phaseBeforeUpdate === 'intro' && state.phase === 'playing') {
+        audioManager.setZen(state.mode === 'zen')
         audioManager.onPhaseChange('playing')
         mainMenu?.destroy()
         mainMenu = null

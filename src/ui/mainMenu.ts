@@ -45,6 +45,8 @@ export class MainMenu {
   private sprintButton: Container
   private bestText: Text
   private sprintRequested = false
+  private zenButton: Container
+  private zenRequested = false
   private menuActionBuffer: GameAction[] = []
   private ticker: Ticker
   private _elapsed = 0
@@ -143,6 +145,11 @@ export class MainMenu {
     this.sprintButton.on('pointerup', () => this.requestSprint())
     this.container.addChild(this.sprintButton)
 
+    // Zen button — added after Sprint so earlier button indices are unchanged.
+    this.zenButton = this.buildButton('ZEN')
+    this.zenButton.on('pointerup', () => this.requestZen())
+    this.container.addChild(this.zenButton)
+
     this.bestText = new Text({
       text: '',
       style: new TextStyle({ fontSize: 16, fill: 0xaaaaff, fontFamily: FONT_FAMILY }),
@@ -209,6 +216,19 @@ export class MainMenu {
     return r
   }
 
+  /** Start a Zen game (same path as PLAY, flagged as Zen). */
+  requestZen(): void {
+    this.zenRequested = true
+    this.menuActionBuffer.push(GameAction.Start)
+  }
+
+  /** True (once) if the pending Start was a Zen request; clears the flag. */
+  takeZenRequest(): boolean {
+    const r = this.zenRequested
+    this.zenRequested = false
+    return r
+  }
+
   /** Re-read the best Sprint time from storage and show it. */
   refreshBest(): void {
     this.bestText.text = `SPRINT BEST ${formatTime(loadBestTime())}`
@@ -271,8 +291,9 @@ export class MainMenu {
 
     resizeButton(this.playButton, width / 2, height * 0.56)
     resizeButton(this.sprintButton, width / 2, height * 0.56 + 70)
-    resizeButton(this.recordsButton, width / 2, height * 0.56 + 140)
-    resizeButton(this.exitButton, width / 2, height * 0.56 + 210)
+    resizeButton(this.zenButton, width / 2, height * 0.56 + 140)
+    resizeButton(this.recordsButton, width / 2, height * 0.56 + 210)
+    resizeButton(this.exitButton, width / 2, height * 0.56 + 280)
     this.bestText.x = width / 2
     this.bestText.y = height * 0.56 - 50
     resizeButton(this.recordsBackButton, width / 2, height * 0.8)
@@ -287,7 +308,7 @@ export class MainMenu {
 
     // Position fallback message below buttons
     this.fallbackText.x = width / 2
-    this.fallbackText.y = height * 0.56 + 290
+    this.fallbackText.y = height * 0.56 + 360
   }
 
   /**

@@ -276,3 +276,17 @@ describe('HUD T-SPIN / B2B notices', () => {
     expect(tSpin.y).toBeGreaterThan(40)
   })
 })
+
+describe('HUD zen', () => {
+  it('hides the score in zen and shows it in normal and sprint', () => {
+    const hud = makeHud()
+    hud.update({ ...createGameState('zen'), score: 1234 })
+    expect((hud as any).scoreLabel.visible).toBe(false)
+    expect((hud as any).scoreValue.visible).toBe(false)
+    hud.update({ ...createGameState(), score: 1234 })
+    expect((hud as any).scoreLabel.visible).toBe(true)
+    expect((hud as any).scoreValue.visible).toBe(true)
+    hud.update({ ...createGameState('sprint'), score: 5 })
+    expect((hud as any).scoreValue.visible).toBe(true)
+  })
+})

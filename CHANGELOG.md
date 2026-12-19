@@ -4,6 +4,7 @@ Every pull request adds a line under **Unreleased** saying what changed for play
 
 ## Unreleased
 
+- New ZEN mode in the main menu (or press Z): no game over (when the stack reaches the top the board empties and you keep playing), no score on screen, calmer music, and nothing is saved to RECORDS.
 - Lock a T piece with a rotation into a tight slot (3 of its 4 corners filled) for a T-SPIN bonus, and chain Tetrises or T-Spin line clears for a x1.5 Back-to-Back bonus; "T-SPIN" and "B2B" appear briefly beside the board.
 - Clear lines with consecutive pieces to earn increasing combo bonuses and briefly see your streak beside the board.
 - Draw the active piece above its landing preview when their cells overlap.
