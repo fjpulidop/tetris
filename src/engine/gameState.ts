@@ -39,6 +39,19 @@ export interface GameState {
   holdPiece: PieceType | null
   /** True once the current falling piece has been held (one hold per piece). */
   holdUsed: boolean
+  /** Pieces that have become the active piece this game, per type. */
+  pieceCounts: PieceCounts
+}
+
+/** Number of pieces spawned per type in the current game. */
+export type PieceCounts = Record<PieceType, number>
+
+function emptyPieceCounts(): PieceCounts {
+  return { I: 0, O: 0, T: 0, S: 0, Z: 0, J: 0, L: 0 }
+}
+
+function bumpCount(counts: PieceCounts, type: PieceType): PieceCounts {
+  return { ...counts, [type]: counts[type] + 1 }
 }
 
 /**
@@ -135,6 +148,7 @@ export function createGameState(): GameState {
     pieceBag: bag2,
     holdPiece: null,
     holdUsed: false,
+    pieceCounts: emptyPieceCounts(),
   }
 }
 
@@ -165,7 +179,10 @@ export function updateGameState(
   // --- Phase guard ---
   if (state.phase === 'intro') {
     if (actions.includes(GameAction.Start)) {
-      return { state: { ...state, phase: 'playing' }, events }
+      // The first piece becomes active when the game starts: count it now.
+      const first = state.activePiece
+      const pieceCounts = first ? bumpCount(state.pieceCounts, first.type) : state.pieceCounts
+      return { state: { ...state, phase: 'playing', pieceCounts }, events }
     }
     return { state, events }
   }
@@ -217,6 +234,8 @@ export function updateGameState(
       holdPiece: current,
       holdUsed: true,
       gravityState: initialGravityState(),
+      // Only a fresh piece (taken from NEXT) counts; swapping the held piece back does not.
+      pieceCounts: state.holdPiece === null ? bumpCount(state.pieceCounts, incoming) : state.pieceCounts,
     }
     if (isCollision(state.board, getCells(newPiece))) {
       events.push({ type: 'game-over' })
@@ -340,6 +359,7 @@ export function updateGameState(
         gravityState: initialGravityState(),
         pieceBag,
         holdUsed: false,
+        pieceCounts: bumpCount(state.pieceCounts, newPieceType),
       },
       events,
     }
@@ -416,6 +436,7 @@ export function updateGameState(
         gravityState: initialGravityState(),
         pieceBag,
         holdUsed: false,
+        pieceCounts: bumpCount(state.pieceCounts, newPieceType),
       },
       events,
     }
