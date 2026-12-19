@@ -17,6 +17,23 @@ const PANEL_BACKGROUND = 0x12122a
 /** Width of the HUD panel in pixels (used for layout). */
 const HUD_PANEL_WIDTH = 120
 
+const PIECE_BOX_BORDER = 0x4444aa
+const PIECE_BOX_FILL = 0x0a0a1c
+const PIECE_BOX_W = 72
+const PIECE_BOX_H = 44
+const PIECE_BOX_PAD = 4
+
+/** A rectangle in HUD-container coordinates. */
+export interface HudBox { x: number; y: number; width: number; height: number }
+
+/** Layout of the piece boxes, for tests and consumers. */
+export interface HudLayout {
+  holdLabel: string
+  nextLabel: string
+  holdBox: HudBox
+  nextBox: HudBox
+}
+
 export class HUD {
   private container: Container
   private panel: Graphics
@@ -28,6 +45,8 @@ export class HUD {
   private levelValue: Text
   private linesLabel: Text
   private linesValue: Text
+  private holdLabel: Text
+  private holdPreview: Graphics
   private nextLabel: Text
   private nextPreview: Graphics
   private muteButton: Text
@@ -39,6 +58,9 @@ export class HUD {
   private lastLevel = -1
   private lastLines = -1
   private lastNextPiece = ''
+  private lastHoldPiece: string | null = ''
+  private holdBox: HudBox = { x: 0, y: 0, width: 0, height: 0 }
+  private nextBox: HudBox = { x: 0, y: 0, width: 0, height: 0 }
 
   private boardOffsetX = 0
   private cellSize = 0
@@ -59,6 +81,8 @@ export class HUD {
     this.levelValue = new Text({ text: '1', style: valueStyle })
     this.linesLabel = new Text({ text: 'LINES', style: labelStyle })
     this.linesValue = new Text({ text: '0', style: valueStyle })
+    this.holdLabel = new Text({ text: 'HOLD', style: labelStyle })
+    this.holdPreview = new Graphics()
     this.nextLabel = new Text({ text: 'NEXT', style: labelStyle })
     this.nextPreview = new Graphics()
 
@@ -66,6 +90,8 @@ export class HUD {
       this.scoreLabel, this.scoreValue,
       this.levelLabel, this.levelValue,
       this.linesLabel, this.linesValue,
+      this.holdLabel,
+      this.holdPreview,
       this.nextLabel,
       this.nextPreview,
     ]) {
@@ -91,6 +117,7 @@ export class HUD {
     this.layoutElements()
     // Force redraw of next piece preview on resize
     this.lastNextPiece = ''
+    this.lastHoldPiece = ''
   }
 
   private layoutElements(): void {
@@ -104,7 +131,7 @@ export class HUD {
 
     // Draw panel background
     this.panel.clear()
-    this.panel.roundRect(0, 0, HUD_PANEL_WIDTH, 320, 8)
+    this.panel.roundRect(0, 0, HUD_PANEL_WIDTH, 420, 8)
     this.panel.fill({ color: PANEL_BACKGROUND, alpha: 0.85 })
 
     let y = 12
@@ -134,14 +161,29 @@ export class HUD {
     this.linesValue.y = y
     y += 36
 
+    // HOLD box sits above the NEXT box
+    this.holdLabel.x = pad
+    this.holdLabel.y = y
+    y += 18
+    this.holdBox = { x: pad, y, width: PIECE_BOX_W, height: PIECE_BOX_H }
+    this.holdPreview.x = pad + PIECE_BOX_PAD
+    this.holdPreview.y = y + PIECE_BOX_PAD
+    y += PIECE_BOX_H + 14
+
     this.nextLabel.x = pad
     this.nextLabel.y = y
     y += 18
+    this.nextBox = { x: pad, y, width: PIECE_BOX_W, height: PIECE_BOX_H }
+    this.nextPreview.x = pad + PIECE_BOX_PAD
+    this.nextPreview.y = y + PIECE_BOX_PAD
+    y += PIECE_BOX_H + 14
 
-    this.nextPreview.x = pad
-    this.nextPreview.y = y
-
-    y += 60  // leave room below next-piece preview
+    for (const b of [this.holdBox, this.nextBox]) {
+      this.panel.roundRect(b.x, b.y, b.width, b.height, 4)
+      this.panel.fill({ color: PIECE_BOX_BORDER, alpha: 1 })
+      this.panel.roundRect(b.x + 1, b.y + 1, b.width - 2, b.height - 2, 3)
+      this.panel.fill({ color: PIECE_BOX_FILL, alpha: 1 })
+    }
     this.muteButton.x = pad
     this.muteButton.y = y
   }
@@ -166,13 +208,28 @@ export class HUD {
     }
 
     if (state.nextPiece !== this.lastNextPiece) {
-      this.drawNextPiecePreview(state.nextPiece)
+      this.drawPiecePreview(this.nextPreview, state.nextPiece)
       this.lastNextPiece = state.nextPiece
+    }
+
+    if (state.holdPiece !== this.lastHoldPiece) {
+      this.drawPiecePreview(this.holdPreview, state.holdPiece)
+      this.lastHoldPiece = state.holdPiece
     }
 
     // Show game over overlay
     if (state.phase === 'gameover') {
       // Could show a game-over indicator — for now handled by main.ts
+    }
+  }
+
+  /** Current layout of the HOLD and NEXT boxes (container-local coordinates). */
+  getLayout(): HudLayout {
+    return {
+      holdLabel: this.holdLabel.text,
+      nextLabel: this.nextLabel.text,
+      holdBox: { ...this.holdBox },
+      nextBox: { ...this.nextBox },
     }
   }
 
@@ -195,8 +252,9 @@ export class HUD {
     this.muteButton.text = this._muted ? '[M] UNMUTE' : '[M] MUTE'
   }
 
-  private drawNextPiecePreview(pieceType: string): void {
-    this.nextPreview.clear()
+  private drawPiecePreview(target: Graphics, pieceType: string | null): void {
+    target.clear()
+    if (pieceType === null) return
 
     const previewCellSize = 14
     const shapes = PIECE_SHAPES[pieceType as keyof typeof PIECE_SHAPES]
@@ -210,8 +268,8 @@ export class HUD {
     for (const [dr, dc] of shape) {
       const x = dc * previewCellSize
       const y = dr * previewCellSize
-      this.nextPreview.roundRect(x, y, previewCellSize - 1, previewCellSize - 1, 2)
-      this.nextPreview.fill({ color, alpha: 1 })
+      target.roundRect(x, y, previewCellSize - 1, previewCellSize - 1, 2)
+      target.fill({ color, alpha: 1 })
     }
   }
 }
