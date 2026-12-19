@@ -56,6 +56,8 @@ export interface GameState {
   elapsedMs: number
   /** Sprint only: true once the stopwatch has started. */
   timerStarted: boolean
+  /** Milliseconds spent in the 'playing' phase this game (pause time excluded), all modes. */
+  playedMs: number
   /** Sprint only: true when the game ended by reaching SPRINT_LINES (not a top-out). */
   sprintDone: boolean
 }
@@ -193,8 +195,15 @@ export function createGameState(mode: GameMode = 'normal'): GameState {
     mode,
     elapsedMs: 0,
     timerStarted: false,
+    playedMs: 0,
     sprintDone: false,
   }
+}
+
+/** Pieces locked on the board: every piece that became active, minus the active and held ones. */
+export function lockedPieceCount(state: GameState): number {
+  const spawned = Object.values(state.pieceCounts).reduce((a, b) => a + b, 0)
+  return Math.max(0, spawned - (state.activePiece ? 1 : 0) - (state.holdPiece ? 1 : 0))
 }
 
 /**
@@ -219,7 +228,11 @@ export function updateGameState(
   actions: GameAction[],
   dtMs: number
 ): { state: GameState; events: GameEvent[] } {
-  const result = stepGameState(state, actions, dtMs)
+  const stepped = stepGameState(state, actions, dtMs)
+  const counted = state.phase === 'playing' && stepped.state.phase === 'playing'
+  const result = counted
+    ? { ...stepped, state: { ...stepped.state, playedMs: state.playedMs + dtMs } }
+    : stepped
   return state.mode === 'sprint' ? applySprintRules(state, actions, dtMs, result) : result
 }
 

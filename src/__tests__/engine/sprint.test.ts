@@ -21,6 +21,7 @@ function nearFinish(lines: number, n: number, elapsedMs = 5000): GameState {
     lines,
     elapsedMs,
     timerStarted: true,
+    playedMs: 0,
     activePiece: { type: 'I', rotation: 1, row: 0, col: -1 } as never,
   }
   return s

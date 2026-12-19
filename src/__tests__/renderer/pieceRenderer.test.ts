@@ -35,6 +35,7 @@ function playingState(board: Board = emptyBoard(), activePiece = I_PIECE): GameS
     mode: 'normal',
     elapsedMs: 0,
     timerStarted: false,
+    playedMs: 0,
     sprintDone: false,
   }
 }
