@@ -10,6 +10,7 @@
 import { Container, Text, TextStyle } from 'pixi.js'
 import type { Application, Filter, Ticker } from 'pixi.js'
 import { GlowFilter } from '@pixi/filter-glow'
+import { SW, FONT_FAMILY as SW_FONT } from '../theme/synthwave.js'
 
 /** The display title shown on the splash screen. */
 const GAME_TITLE = 'BLOCK DROP'
@@ -40,8 +41,8 @@ export class SplashScreen {
     const titleStyle = new TextStyle({
       fontSize: 64,
       fontWeight: 'bold',
-      fill: 0xffffff,
-      fontFamily: 'monospace',
+      fill: SW.cyan,
+      fontFamily: SW_FONT,
     })
     this.titleText = new Text({ text: GAME_TITLE, style: titleStyle })
     this.titleText.anchor.set(0.5)
@@ -50,7 +51,7 @@ export class SplashScreen {
     // Apply glow filter to title — wrapped in try/catch for Canvas 2D fallback
     try {
       this.titleText.filters = [
-        new GlowFilter({ distance: 16, outerStrength: 2, color: 0xffffff }) as unknown as Filter,
+        new GlowFilter({ distance: 16, outerStrength: 2, color: SW.magenta }) as unknown as Filter,
       ]
     } catch (e) {
       // GlowFilter requires WebGL — continue without glow on Canvas 2D renderer
@@ -60,8 +61,8 @@ export class SplashScreen {
     // Subtitle text
     const subtitleStyle = new TextStyle({
       fontSize: 22,
-      fill: 0xaaaaff,
-      fontFamily: 'monospace',
+      fill: SW.textDim,
+      fontFamily: SW_FONT,
     })
     this.subtitleText = new Text({ text: 'Press Enter to Start', style: subtitleStyle })
     this.subtitleText.anchor.set(0.5)

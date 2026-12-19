@@ -7,24 +7,17 @@
 
 import { Container, Graphics } from 'pixi.js'
 import { BOARD_COLS, BOARD_ROWS } from '../engine/board.js'
+import { PIECE_PALETTE, SW } from '../theme/synthwave.js'
 import type { GameState } from '../engine/gameState.js'
 
 /** Hex colors for each piece color index (1–7). Index 0 = empty (not drawn). */
-export const CELL_COLORS: Record<number, number> = {
-  1: 0x00f0f0, // I — cyan
-  2: 0xf0f000, // O — yellow
-  3: 0xa000f0, // T — purple
-  4: 0x00f000, // S — green
-  5: 0xf00000, // Z — red
-  6: 0x0000f0, // J — blue
-  7: 0xf0a000, // L — orange
-}
+export const CELL_COLORS: Record<number, number> = PIECE_PALETTE
 
 /** Background color for empty cells. */
-const EMPTY_CELL_COLOR = 0x1a1a2e
+const EMPTY_CELL_COLOR = SW.well
 
 /** Color for grid lines. */
-const GRID_LINE_COLOR = 0x2a2a4e
+const GRID_LINE_COLOR = SW.violet
 
 /** Corner radius for cell rectangles. */
 const CELL_RADIUS = 2

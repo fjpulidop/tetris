@@ -37,11 +37,11 @@ export function attachPostProcess(
     // Cast is required because @pixi/filter-glow/bloom v5 types reference @pixi/core (v7)
     // rather than pixi.js v8. They are runtime-compatible.
     boardContainer.filters = [
-      new GlowFilter({ distance: 8, outerStrength: 1.5, color: 0xffffff }) as unknown as Filter,
+      new GlowFilter({ distance: 8, outerStrength: 1.5, color: 0xff2bd6 }) as unknown as Filter,
     ]
 
     pieceContainer.filters = [
-      new GlowFilter({ distance: 12, outerStrength: 2, color: 0xffffff }) as unknown as Filter,
+      new GlowFilter({ distance: 12, outerStrength: 2, color: 0x00f0ff }) as unknown as Filter,
       new BloomFilter(1.2) as unknown as Filter,
     ]
   } catch (e) {
