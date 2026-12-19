@@ -333,7 +333,7 @@ async function main(): Promise<void> {
     }
 
     // Retry/restart keeps the current mode (Sprint restarts as a fresh Sprint)
-    const fresh = createGameState(state.mode)
+    const fresh = createGameState(state.mode, state.startLevel)
     const result = updateGameState(fresh, [GameAction.Start], 0)
     state = result.state
     prevPhase = state.phase
@@ -413,6 +413,12 @@ async function main(): Promise<void> {
         bufferedActions.includes(GameAction.Start)
       ) {
         state = createGameState('sprint')
+      } else if (
+        state.phase === 'intro' &&
+        mainMenu !== null &&
+        bufferedActions.includes(GameAction.Start)
+      ) {
+        state = createGameState('normal', mainMenu.getStartLevel())
       }
       const heldActions = [
         ...keyboard.getHeldActions(LOGIC_TICK_MS),

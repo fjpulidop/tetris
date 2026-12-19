@@ -25,6 +25,8 @@ const COLOR_BUTTON_BG = 0x1a1a3a
 const COLOR_BUTTON_TEXT = 0xffffff
 const COLOR_FALLBACK = 0x888888
 const FONT_FAMILY = 'monospace'
+const MIN_START_LEVEL = 1
+const MAX_START_LEVEL = 10
 
 export class MainMenu {
   /** Called when the Exit button is tapped/clicked. Default is a no-op. */
@@ -45,6 +47,11 @@ export class MainMenu {
   private sprintButton: Container
   private bestText: Text
   private sprintRequested = false
+  private levelRow: Container
+  private levelDown: Container
+  private levelUp: Container
+  private levelText: Text
+  private startLevel = 1
   private menuActionBuffer: GameAction[] = []
   private ticker: Ticker
   private _elapsed = 0
@@ -56,6 +63,12 @@ export class MainMenu {
   private onTick = (ticker: Ticker) => {
     this._elapsed += ticker.deltaTime
     this.titleText.alpha = 0.85 + 0.15 * Math.sin(this._elapsed * 0.04)
+  }
+
+  private onKeyDown = (e: KeyboardEvent) => {
+    if (this.recordsOpen) return
+    if (e.key === 'ArrowLeft') this.changeStartLevel(-1)
+    else if (e.key === 'ArrowRight') this.changeStartLevel(1)
   }
 
   constructor(stage: Container, app: Application) {
@@ -151,6 +164,24 @@ export class MainMenu {
     this.container.addChild(this.bestText)
     this.refreshBest()
 
+    // Start-level selector — added after every existing button so their indices are unchanged.
+    this.levelRow = new Container()
+    this.levelDown = this.buildButton('<')
+    this.levelDown.on('pointerup', () => this.changeStartLevel(-1))
+    this.levelUp = this.buildButton('>')
+    this.levelUp.on('pointerup', () => this.changeStartLevel(1))
+    this.levelText = new Text({
+      text: '',
+      style: new TextStyle({ fontSize: 22, fontWeight: 'bold', fill: COLOR_BUTTON_TEXT, fontFamily: FONT_FAMILY }),
+    })
+    this.levelText.anchor.set(0.5)
+    this.levelRow.addChild(this.levelDown)
+    this.levelRow.addChild(this.levelText)
+    this.levelRow.addChild(this.levelUp)
+    this.container.addChild(this.levelRow)
+    this.refreshLevel()
+    window.addEventListener('keydown', this.onKeyDown)
+
     // Register ticker for pulsing title animation
     app.ticker.add(this.onTick)
 
@@ -195,6 +226,21 @@ export class MainMenu {
   // ---------------------------------------------------------------------------
   // Public API
   // ---------------------------------------------------------------------------
+
+  /** Starting level chosen for a normal game (1-10). */
+  getStartLevel(): number {
+    return this.startLevel
+  }
+
+  /** Move the selector by delta, clamped to 1-10. */
+  changeStartLevel(delta: number): void {
+    this.startLevel = Math.max(MIN_START_LEVEL, Math.min(MAX_START_LEVEL, this.startLevel + delta))
+    this.refreshLevel()
+  }
+
+  private refreshLevel(): void {
+    this.levelText.text = `LEVEL ${this.startLevel}`
+  }
 
   /** Start a Sprint game (same path as PLAY, flagged as Sprint). */
   requestSprint(): void {
@@ -273,6 +319,18 @@ export class MainMenu {
     resizeButton(this.sprintButton, width / 2, height * 0.56 + 70)
     resizeButton(this.recordsButton, width / 2, height * 0.56 + 140)
     resizeButton(this.exitButton, width / 2, height * 0.56 + 210)
+    const levelY = height * 0.56 - 110
+    this.levelRow.x = width / 2
+    this.levelRow.y = levelY
+    this.levelText.x = 0
+    resizeButton(this.levelDown, -buttonW / 2 - 40, 0)
+    resizeButton(this.levelUp, buttonW / 2 + 40, 0)
+    for (const arrow of [this.levelDown, this.levelUp]) {
+      const bg = arrow.children[0] as Graphics
+      bg.clear()
+      bg.roundRect(-24, -26, 48, 52, 8)
+      bg.fill({ color: COLOR_BUTTON_BG, alpha: 0.9 })
+    }
     this.bestText.x = width / 2
     this.bestText.y = height * 0.56 - 50
     resizeButton(this.recordsBackButton, width / 2, height * 0.8)
@@ -313,6 +371,7 @@ export class MainMenu {
    */
   destroy(): void {
     this.ticker.remove(this.onTick)
+    window.removeEventListener('keydown', this.onKeyDown)
     if (this._fallbackTimer !== null) {
       clearTimeout(this._fallbackTimer)
       this._fallbackTimer = null

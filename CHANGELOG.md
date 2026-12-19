@@ -4,6 +4,7 @@ Every pull request adds a line under **Unreleased** saying what changed for play
 
 ## Unreleased
 
+- Pick your starting level from 1 to 10 in the main menu (arrows or < > buttons) before PLAY; the game begins at that level's falling speed. SPRINT still starts at level 1.
 - Lock a T piece with a rotation into a tight slot (3 of its 4 corners filled) for a T-SPIN bonus, and chain Tetrises or T-Spin line clears for a x1.5 Back-to-Back bonus; "T-SPIN" and "B2B" appear briefly beside the board.
 - Clear lines with consecutive pieces to earn increasing combo bonuses and briefly see your streak beside the board.
 - Draw the active piece above its landing preview when their cells overlap.

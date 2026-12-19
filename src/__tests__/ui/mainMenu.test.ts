@@ -433,3 +433,41 @@ describe('MainMenu — Sprint', () => {
     vi.unstubAllGlobals()
   })
 })
+
+describe('MainMenu — start level selector', () => {
+  it('starts at 1 and clamps between 1 and 10', () => {
+    const stage = makeStage()
+    const menu = new MainMenu(stage as never, makeApp() as never)
+    expect(menu.getStartLevel()).toBe(1)
+    menu.changeStartLevel(-1)
+    expect(menu.getStartLevel()).toBe(1)
+    for (let i = 0; i < 15; i++) menu.changeStartLevel(1)
+    expect(menu.getStartLevel()).toBe(10)
+  })
+
+  it('shows the current value and responds to arrow keys', () => {
+    const stage = makeStage()
+    const menu = new MainMenu(stage as never, makeApp() as never)
+    const texts: string[] = []
+    const walk = (n: FakeContainer) => {
+      const t = (n as unknown as { text?: string }).text
+      if (typeof t === 'string') texts.push(t)
+      n.children.forEach(walk)
+    }
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
+    expect(menu.getStartLevel()).toBe(2)
+    walk(stage.children[0]!)
+    expect(texts).toContain('LEVEL 2')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }))
+    expect(menu.getStartLevel()).toBe(1)
+    menu.destroy()
+  })
+
+  it('does not change SPRINT request or PLAY action', () => {
+    const stage = makeStage()
+    const menu = new MainMenu(stage as never, makeApp() as never)
+    menu.changeStartLevel(4)
+    menu.requestSprint()
+    expect(menu.takeSprintRequest()).toBe(true)
+  })
+})

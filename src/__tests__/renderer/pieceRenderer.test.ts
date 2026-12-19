@@ -21,6 +21,7 @@ function playingState(board: Board = emptyBoard(), activePiece = I_PIECE): GameS
     nextPiece: 'O',
     score: 0,
     level: 1,
+    startLevel: 1,
     lines: 0,
     combo: 0,
     backToBack: false,

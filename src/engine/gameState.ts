@@ -31,6 +31,8 @@ export interface GameState {
   nextPiece: PieceType
   score: number
   level: number
+  /** Level the game started at (1-10 from the menu); level-ups count from here. */
+  startLevel: number
   lines: number
   /** Consecutive locked pieces that cleared at least one line. */
   combo: number
@@ -165,7 +167,8 @@ export const BACK_TO_BACK_MULTIPLIER = 1.5
 /**
  * Create the initial game state. Spawns the first active piece immediately.
  */
-export function createGameState(mode: GameMode = 'normal'): GameState {
+export function createGameState(mode: GameMode = 'normal', startLevel = 1): GameState {
+  const initialLevel = mode === 'sprint' ? 1 : Math.max(1, Math.min(10, Math.floor(startLevel) || 1))
   // Start the bag and draw the first two pieces
   const initialBag = shuffleBag(ALL_PIECE_TYPES)
   const { type: firstType, bag: bag1 } = drawFromBag(initialBag)
@@ -178,7 +181,8 @@ export function createGameState(mode: GameMode = 'normal'): GameState {
     activePiece,
     nextPiece: nextType,
     score: 0,
-    level: 1,
+    level: initialLevel,
+    startLevel: initialLevel,
     lines: 0,
     combo: 0,
     backToBack: false,
@@ -449,7 +453,7 @@ function lockPieceAndAdvance(
     lineClears = bumpLineClear(lineClears, clearedCount)
     events.push({ type: 'line-clear', payload: { count: clearedCount, rows: fullRows, tSpin, backToBack: b2bBonus } })
 
-    const newLevel = Math.floor(lines / 10) + 1
+    const newLevel = state.startLevel + Math.floor(lines / 10)
     if (newLevel > level) {
       level = newLevel
       events.push({ type: 'level-up', payload: { level } })
