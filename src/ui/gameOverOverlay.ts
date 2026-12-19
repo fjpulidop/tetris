@@ -10,10 +10,22 @@
  *   - hide() removes panelRoot from stage.
  *   - Both show() and hide() are idempotent.
  *
- * Layer boundary: imports from pixi.js only.
+ * It also shows the top-5 table. When the final score qualifies, the player
+ * first types 3 initials (keyboard, or the on-screen up/down arrows for touch);
+ * nothing is saved until they confirm with ENTER / OK.
+ *
+ * Layer boundary: imports from pixi.js and ../storage/highScores.js.
  */
 
 import { Container, Graphics, Text, TextStyle } from 'pixi.js'
+import {
+  INITIALS_LENGTH,
+  formatRecords,
+  insertScore,
+  loadScores,
+  qualifies,
+  saveScores,
+} from '../storage/highScores.js'
 
 const COLOR_TITLE = 0xffffff
 const COLOR_SCORE = 0xaaaaff
@@ -21,11 +33,16 @@ const COLOR_BUTTON_TEXT = 0xffffff
 const COLOR_BUTTON_BG = 0x1a1a3a
 const COLOR_BACKGROUND = 0x0d0d1a
 const BACKGROUND_ALPHA = 0.88
+const COLOR_ACCENT = 0xffdd55
 const FONT_FAMILY = 'monospace'
+const EMPTY_SLOT = ' '
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
 export class GameOverOverlay {
   /** Called when the "Return to Menu" button is tapped/clicked. Default is a no-op. */
   onReturnToMenu: () => void = () => undefined
+  /** Called with true when initials entry starts and false when it ends. */
+  onEntryActiveChange: (active: boolean) => void = () => undefined
 
   private stage: Container
   private panelRoot: Container
@@ -33,6 +50,18 @@ export class GameOverOverlay {
   private titleText: Text
   private scoreText: Text
   private returnButton: Container
+  private recordsText: Text
+  private entryRoot: Container
+  private entryPrompt: Text
+  private entryInitialsText: Text
+  private entryHint: Text
+  private upButtons: Container[] = []
+  private downButtons: Container[] = []
+  private okButton: Container
+  private slots: string[] = []
+  private pendingScore = 0
+  private entryActive = false
+  private keyHandler: ((e: KeyboardEvent) => void) | null = null
   /** Whether panelRoot is currently attached to the stage. */
   private visible = false
 
@@ -73,6 +102,128 @@ export class GameOverOverlay {
       this.onReturnToMenu()
     })
     this.panelRoot.addChild(this.returnButton)
+
+    // Records table (single monospace text block)
+    this.recordsText = new Text({
+      text: '',
+      style: new TextStyle({ fontSize: 20, fill: COLOR_SCORE, fontFamily: FONT_FAMILY, align: 'center' }),
+    })
+    this.recordsText.anchor.set(0.5, 0)
+    this.panelRoot.addChild(this.recordsText)
+
+    // Initials entry block (hidden unless the score qualifies)
+    this.entryRoot = new Container()
+    this.entryPrompt = new Text({
+      text: 'NEW RECORD! ENTER YOUR INITIALS',
+      style: new TextStyle({ fontSize: 20, fontWeight: 'bold', fill: COLOR_ACCENT, fontFamily: FONT_FAMILY }),
+    })
+    this.entryPrompt.anchor.set(0.5, 0)
+    this.entryRoot.addChild(this.entryPrompt)
+    this.entryInitialsText = new Text({
+      text: '',
+      style: new TextStyle({ fontSize: 44, fontWeight: 'bold', fill: COLOR_TITLE, fontFamily: FONT_FAMILY, letterSpacing: 12 }),
+    })
+    this.entryInitialsText.anchor.set(0.5, 0)
+    this.entryRoot.addChild(this.entryInitialsText)
+    this.entryHint = new Text({
+      text: 'TYPE 3 LETTERS - BACKSPACE - ENTER TO SAVE',
+      style: new TextStyle({ fontSize: 14, fill: COLOR_SCORE, fontFamily: FONT_FAMILY }),
+    })
+    this.entryHint.anchor.set(0.5, 0)
+    this.entryRoot.addChild(this.entryHint)
+    for (let i = 0; i < INITIALS_LENGTH; i++) {
+      const up = this.buildButton('^')
+      up.on('pointerup', () => this.cycleSlot(i, 1))
+      const down = this.buildButton('v')
+      down.on('pointerup', () => this.cycleSlot(i, -1))
+      this.upButtons.push(up)
+      this.downButtons.push(down)
+      this.entryRoot.addChild(up)
+      this.entryRoot.addChild(down)
+    }
+    this.okButton = this.buildButton('OK')
+    this.okButton.on('pointerup', () => this.confirmEntry())
+    this.entryRoot.addChild(this.okButton)
+  }
+
+  // ---------------------------------------------------------------------------
+  // Initials entry
+  // ---------------------------------------------------------------------------
+
+  private refreshEntry(): void {
+    this.entryInitialsText.text = this.slots.map((c) => (c === EMPTY_SLOT ? '_' : c)).join('')
+  }
+
+  private cycleSlot(i: number, dir: 1 | -1): void {
+    if (!this.entryActive) return
+    const cur = this.slots[i]!
+    const idx = cur === EMPTY_SLOT ? (dir === 1 ? -1 : 0) : LETTERS.indexOf(cur)
+    this.slots[i] = LETTERS[(idx + dir + LETTERS.length) % LETTERS.length]!
+    this.refreshEntry()
+  }
+
+  /**
+   * Feed one key (KeyboardEvent.key value) to the initials entry.
+   * Letters fill the first empty slot (uppercased); anything else is ignored
+   * except Backspace (clear last letter) and Enter (confirm when complete).
+   */
+  handleKey(key: string): void {
+    if (!this.entryActive) return
+    if (/^[a-zA-Z]$/.test(key)) {
+      const i = this.slots.indexOf(EMPTY_SLOT)
+      if (i !== -1) this.slots[i] = key.toUpperCase()
+    } else if (key === 'Backspace') {
+      for (let i = this.slots.length - 1; i >= 0; i--) {
+        if (this.slots[i] !== EMPTY_SLOT) {
+          this.slots[i] = EMPTY_SLOT
+          break
+        }
+      }
+    } else if (key === 'Enter') {
+      this.confirmEntry()
+      return
+    }
+    this.refreshEntry()
+  }
+
+  /** Save the entry. Does nothing unless all 3 letters are filled. */
+  confirmEntry(): void {
+    if (!this.entryActive || this.slots.includes(EMPTY_SLOT)) return
+    const table = insertScore(loadScores(), { initials: this.slots.join(''), score: this.pendingScore })
+    saveScores(table)
+    this.endEntry()
+    this.recordsText.text = formatRecords(table)
+  }
+
+  private beginEntry(score: number): void {
+    this.entryActive = true
+    this.pendingScore = score
+    this.slots = Array<string>(INITIALS_LENGTH).fill(EMPTY_SLOT)
+    this.refreshEntry()
+    this.panelRoot.addChild(this.entryRoot)
+    this.returnButton.visible = false
+    this.recordsText.visible = false
+    this.keyHandler = (e: KeyboardEvent) => {
+      // Swallow everything so no other listener sees it as a game key.
+      e.preventDefault()
+      e.stopPropagation()
+      this.handleKey(e.key)
+    }
+    window.addEventListener('keydown', this.keyHandler, true)
+    this.onEntryActiveChange(true)
+  }
+
+  private endEntry(): void {
+    if (!this.entryActive) return
+    this.entryActive = false
+    this.panelRoot.removeChild(this.entryRoot)
+    this.returnButton.visible = true
+    this.recordsText.visible = true
+    if (this.keyHandler !== null) {
+      window.removeEventListener('keydown', this.keyHandler, true)
+      this.keyHandler = null
+    }
+    this.onEntryActiveChange(false)
   }
 
   // ---------------------------------------------------------------------------
@@ -118,6 +269,9 @@ export class GameOverOverlay {
     if (!this.visible) {
       this.stage.addChild(this.panelRoot)
       this.visible = true
+      const table = loadScores()
+      this.recordsText.text = formatRecords(table)
+      if (qualifies(table, score)) this.beginEntry(score)
     }
   }
 
@@ -127,6 +281,7 @@ export class GameOverOverlay {
    */
   hide(): void {
     if (this.visible) {
+      this.endEntry()
       this.stage.removeChild(this.panelRoot)
       this.visible = false
     }
@@ -147,11 +302,43 @@ export class GameOverOverlay {
 
     // Position title
     this.titleText.x = w / 2
-    this.titleText.y = h * 0.3
+    this.titleText.y = h * 0.1
 
     // Position score text
     this.scoreText.x = w / 2
-    this.scoreText.y = h * 0.45
+    this.scoreText.y = h * 0.1 + 64
+
+    // Records table
+    this.recordsText.x = w / 2
+    this.recordsText.y = h * 0.1 + 110
+
+    // Initials entry block (shares the table's area; only one is visible)
+    const ey = h * 0.1 + 110
+    this.entryRoot.x = 0
+    this.entryRoot.y = 0
+    this.entryPrompt.x = w / 2
+    this.entryPrompt.y = ey
+    this.entryInitialsText.x = w / 2
+    this.entryInitialsText.y = ey + 68
+    this.entryHint.x = w / 2
+    this.entryHint.y = ey + 172
+    const smallW = 44
+    const smallH = 36
+    const drawSmall = (btn: Container, bw: number, bh: number, x: number, y: number) => {
+      const g = btn.children[0] as Graphics
+      g.clear()
+      g.roundRect(-bw / 2, -bh / 2, bw, bh, 8)
+      g.fill({ color: COLOR_BUTTON_BG, alpha: 0.9 })
+      btn.x = x
+      btn.y = y
+    }
+    const slotGap = 54
+    for (let i = 0; i < INITIALS_LENGTH; i++) {
+      const x = w / 2 + (i - (INITIALS_LENGTH - 1) / 2) * slotGap
+      drawSmall(this.upButtons[i]!, smallW, smallH, x, ey + 38)
+      drawSmall(this.downButtons[i]!, smallW, smallH, x, ey + 145)
+    }
+    drawSmall(this.okButton, 90, smallH, w / 2, ey + 215)
 
     // Redraw return button pill and reposition
     const bg = this.returnButton.children[0] as Graphics
@@ -160,6 +347,6 @@ export class GameOverOverlay {
     bg.fill({ color: COLOR_BUTTON_BG, alpha: 0.9 })
 
     this.returnButton.x = w / 2
-    this.returnButton.y = h * 0.6
+    this.returnButton.y = h * 0.88
   }
 }

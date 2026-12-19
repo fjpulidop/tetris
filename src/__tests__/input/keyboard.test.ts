@@ -200,6 +200,22 @@ describe('Group F — SoftDrop fires every tick (no DAS/ARR)', () => {
   })
 })
 
+describe('suspend (typing initials must not trigger game keys)', () => {
+  it('drops game keys while suspended and resumes after', () => {
+    const k = new KeyboardInput()
+    k.setSuspended(true)
+    for (const code of ['ArrowLeft', 'ArrowUp', 'Space', 'KeyZ', 'KeyX', 'KeyP', 'Enter']) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }))
+    }
+    expect(k.flush()).toEqual([])
+    expect(k.getHeldActions(500)).toEqual([])
+    k.setSuspended(false)
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowUp', bubbles: true }))
+    expect(k.flush().length).toBe(1)
+    k.destroy()
+  })
+})
+
 describe('Hold keys', () => {
   it.each(['KeyC', 'ShiftLeft', 'ShiftRight'])('C8/C9: %s buffers Hold', code => {
     pressKey(code)

@@ -289,3 +289,87 @@ describe('GameOverOverlay — "GAME OVER" title', () => {
     expect(titleText).toBeDefined()
   })
 })
+
+// ---------------------------------------------------------------------------
+// High scores: table display and initials entry
+// ---------------------------------------------------------------------------
+describe('GameOverOverlay — records', () => {
+  beforeEach(() => {
+    const data = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => { data.set(k, v) },
+    })
+  })
+
+  const table = (stage: FakeContainer) => collectTexts(stage.children[0]!).map((t) => t.text ?? '').join('\n')
+
+  it('asks for initials when score qualifies and does not save until confirmed', () => {
+    const stage = makeStage()
+    const o = new GameOverOverlay(stage as never)
+    const active: boolean[] = []
+    o.onEntryActiveChange = (a) => active.push(a)
+    o.show(700, 3)
+    expect(active).toEqual([true])
+    o.handleKey('a'); o.handleKey('b')
+    o.confirmEntry() // only 2 letters
+    expect(localStorage.getItem('blockdrop.highScores.v1')).toBeNull()
+    o.handleKey('1'); o.handleKey('Shift'); o.handleKey('c')
+    o.handleKey('d') // full, ignored
+    o.handleKey('Enter')
+    expect(JSON.parse(localStorage.getItem('blockdrop.highScores.v1')!)).toEqual([{ initials: 'ABC', score: 700 }])
+    expect(active).toEqual([true, false])
+    expect(table(stage)).toContain('ABC')
+  })
+
+  it('Backspace removes the last letter', () => {
+    const o = new GameOverOverlay(makeStage() as never)
+    o.show(10, 1)
+    o.handleKey('a'); o.handleKey('b'); o.handleKey('Backspace'); o.handleKey('c'); o.handleKey('d')
+    o.handleKey('Enter')
+    expect(JSON.parse(localStorage.getItem('blockdrop.highScores.v1')!)[0].initials).toBe('ACD')
+  })
+
+  it('typing initials keeps keydown away from other window listeners', () => {
+    const o = new GameOverOverlay(makeStage() as never)
+    o.show(10, 1)
+    const seen = vi.fn()
+    window.addEventListener('keydown', seen)
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ', cancelable: true }))
+    window.removeEventListener('keydown', seen)
+    o.hide()
+    expect(seen).not.toHaveBeenCalled()
+  })
+
+  it('score 0 asks nothing and shows the empty state', () => {
+    const stage = makeStage()
+    const o = new GameOverOverlay(stage as never)
+    const cb = vi.fn()
+    o.onEntryActiveChange = cb
+    o.show(0, 0)
+    expect(cb).not.toHaveBeenCalled()
+    expect(table(stage)).toContain('NO RECORDS YET')
+  })
+
+  it('score not beating a full table asks nothing and leaves the table unchanged', () => {
+    const full = [50, 40, 30, 20, 10].map((score) => ({ initials: 'AAA', score }))
+    localStorage.setItem('blockdrop.highScores.v1', JSON.stringify(full))
+    const o = new GameOverOverlay(makeStage() as never)
+    const cb = vi.fn()
+    o.onEntryActiveChange = cb
+    o.show(10, 1)
+    expect(cb).not.toHaveBeenCalled()
+    expect(JSON.parse(localStorage.getItem('blockdrop.highScores.v1')!)).toEqual(full)
+  })
+
+  it('touch arrows can fill initials', () => {
+    const stage = makeStage()
+    const o = new GameOverOverlay(stage as never)
+    o.show(10, 1)
+    const ints = collectInteractives(stage.children[0]!)
+    // [return, up0, down0, up1, down1, up2, down2, ok]
+    ints[1]!.emit('pointerup'); ints[3]!.emit('pointerup'); ints[3]!.emit('pointerup'); ints[6]!.emit('pointerup')
+    ints[7]!.emit('pointerup')
+    expect(JSON.parse(localStorage.getItem('blockdrop.highScores.v1')!)[0].initials).toBe('ABZ')
+  })
+})
