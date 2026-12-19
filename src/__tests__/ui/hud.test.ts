@@ -1,5 +1,5 @@
 /** HUD layout/hold tests with a lightweight pixi mock. */
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 vi.mock('pixi.js', () => {
   class MockContainer {
     children: MockContainer[] = []
@@ -7,6 +7,7 @@ vi.mock('pixi.js', () => {
     y = 0
     width = 0
     height = 0
+    visible = true
     eventMode: string = 'none'
     cursor: string = 'default'
     private _listeners: Record<string, Array<() => void>> = {}
@@ -46,6 +47,7 @@ vi.mock('pixi.js', () => {
 
   class MockText extends MockContainer {
     text = ''
+    anchor = { x: 0, y: 0 }
     style: Record<string, unknown> = {}
     constructor(opts: { text?: string; style?: Record<string, unknown> }) {
       super()
@@ -71,13 +73,13 @@ vi.mock('pixi.js', () => {
   }
 })
 
-import { Container } from 'pixi.js'
+import { Container, Text } from 'pixi.js'
 import { HUD } from '../../ui/hud.js'
 import { createGameState } from '../../engine/gameState.js'
 
 function makeHud() {
   const hud = new HUD(new Container() as never)
-  hud.resize(30, 10)
+  hud.resize(30, 10, 20)
   return hud
 }
 
@@ -162,5 +164,53 @@ describe('HUD sprint', () => {
     hud.update(createGameState())
     hud.update(createGameState('sprint'))
     expect(texts(hud)).toContain('0/40')
+  })
+})
+
+describe('HUD combo notice', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('C3: displays the combo beside the board and expires after the latest clear', () => {
+    const stage = new Container()
+    const hud = new HUD(stage)
+    hud.resize(30, 150, 40)
+    const [panel] = stage.children
+    const notice = panel?.children.find(child => child instanceof Text && child.text === '')
+    if (!panel || !(notice instanceof Text)) throw new Error('Expected the combo notice in the HUD panel')
+
+    hud.updateCombo(1)
+    expect(notice.visible).toBe(false)
+
+    hud.updateCombo(2)
+    expect(notice).toMatchObject({ text: 'COMBO x2', visible: true })
+    expect(notice.anchor.x).toBe(1)
+    expect(150 - (panel.x + notice.x)).toBe(8)
+    expect(panel.y + notice.y).toBe(40 + 30)
+
+    // Board layout at 390 × 844.
+    hud.resize(10, 145, 322)
+    expect(145 - (panel.x + notice.x)).toBe(8)
+    expect(panel.y + notice.y).toBe(322 + 10)
+
+    vi.advanceTimersByTime(900)
+
+    hud.updateCombo(3)
+    expect(notice).toMatchObject({ text: 'COMBO x3', visible: true })
+    vi.advanceTimersByTime(1199)
+    hud.updateCombo(3)
+    expect(notice.visible).toBe(true)
+    vi.advanceTimersByTime(1)
+    expect(notice.visible).toBe(false)
+
+    hud.updateCombo(4)
+    expect(notice).toMatchObject({ text: 'COMBO x4', visible: true })
+    hud.updateCombo(0)
+    expect(notice.visible).toBe(false)
   })
 })

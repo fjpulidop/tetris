@@ -22,6 +22,7 @@ function playingState(board: Board = emptyBoard(), activePiece = I_PIECE): GameS
     score: 0,
     level: 1,
     lines: 0,
+    combo: 0,
     phase: 'playing',
     gravityState: initialGravityState(),
     pieceBag: ['T'],

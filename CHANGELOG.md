@@ -4,6 +4,7 @@ Every pull request adds a line under **Unreleased** saying what changed for play
 
 ## Unreleased
 
+- Clear lines with consecutive pieces to earn increasing combo bonuses and briefly see your streak beside the board.
 - Draw the active piece above its landing preview when their cells overlap.
 - New RECORDS table: your 5 best scores are saved in the browser and shown on the game-over screen and from the main menu; a top-5 score asks for 3 initials first.
 - CI checks lint, tests and the build on every pull request.

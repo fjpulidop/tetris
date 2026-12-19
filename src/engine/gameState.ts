@@ -31,6 +31,8 @@ export interface GameState {
   score: number
   level: number
   lines: number
+  /** Consecutive locked pieces that cleared at least one line. */
+  combo: number
   phase: 'intro' | 'playing' | 'paused' | 'gameover'
   gravityState: GravityState
   /** 7-bag randomizer queue. Stored in state for purity (no module-level vars). */
@@ -170,6 +172,7 @@ export function createGameState(mode: GameMode = 'normal'): GameState {
     score: 0,
     level: 1,
     lines: 0,
+    combo: 0,
     phase: 'intro',
     gravityState: initialGravityState(),
     pieceBag: bag2,
@@ -331,16 +334,9 @@ function stepGameState(
     return { state: held, events }
   }
 
-  let board = state.board
+  const board = state.board
   let piece = state.activePiece
   let gravityState = state.gravityState
-  let score = state.score
-  let level = state.level
-  let lines = state.lines
-  let lineClears = state.lineClears
-  let pieceBag = state.pieceBag
-  let nextPiece = state.nextPiece
-
   const softDrop = actions.includes(GameAction.SoftDrop)
 
   // --- Process rotation actions ---
@@ -382,173 +378,74 @@ function stepGameState(
       dropRow++
     }
     piece = { ...piece, row: dropRow }
-
-    // Lock immediately
-    board = lockPieceOntoBoard(board, piece)
-    events.push({ type: 'piece-lock' })
-
-    // Check for line clears
-    const fullRows = detectFullRows(board)
-    if (fullRows.length > 0) {
-      board = clearRows(board, fullRows)
-      const clearedCount = fullRows.length
-      const pointsGained = scoreForLines(clearedCount, level)
-      score += pointsGained
-      lines += clearedCount
-      lineClears = bumpLineClear(lineClears, clearedCount)
-
-      events.push({ type: 'line-clear', payload: { count: clearedCount, rows: fullRows } })
-
-      // Check level up
-      const prevLevel = level
-      const newLevel = Math.floor(lines / 10) + 1
-      if (newLevel > prevLevel) {
-        level = newLevel
-        events.push({ type: 'level-up', payload: { level } })
-      }
-    }
-
-    // Spawn next piece
-    const draw = drawFromBag(pieceBag)
-    pieceBag = draw.bag
-    const newPieceType = nextPiece
-    nextPiece = draw.type
-    const newPiece = spawnPiece(newPieceType)
-
-    if (isCollision(board, getCells(newPiece))) {
-      // Game over — spawn position occupied
-      events.push({ type: 'game-over' })
+  } else {
+    const gravity = applyGravity(gravityState, board, piece, dtMs, state.level, softDrop)
+    if (!gravity.locked) {
       return {
-        state: {
-          ...state,
-          board,
-          activePiece: null,
-          nextPiece,
-          score,
-          level,
-          lines,
-          lineClears,
-          phase: 'gameover',
-          gravityState: initialGravityState(),
-          pieceBag,
-        },
+        state: { ...state, activePiece: gravity.piece, gravityState: gravity.gravityState },
         events,
       }
     }
+    piece = gravity.piece
+  }
 
-    return {
-      state: {
-        ...state,
-        board,
-        activePiece: newPiece,
-        nextPiece,
-        score,
-        level,
-        lines,
-        lineClears,
-        phase: 'playing',
-        gravityState: initialGravityState(),
-        pieceBag,
-        holdUsed: false,
-        pieceCounts: bumpCount(state.pieceCounts, newPieceType),
-      },
-      events,
+  return lockPieceAndAdvance(state, piece, events)
+}
+
+function lockPieceAndAdvance(
+  state: GameState,
+  piece: ActivePiece,
+  events: GameEvent[]
+): { state: GameState; events: GameEvent[] } {
+  let board = lockPieceOntoBoard(state.board, piece)
+  events.push({ type: 'piece-lock' })
+
+  const fullRows = detectFullRows(board)
+  const clearedCount = fullRows.length
+  let { score, lines, level, lineClears } = state
+  let combo = 0
+
+  if (clearedCount > 0) {
+    board = clearRows(board, fullRows)
+    combo = state.combo + 1
+    score += scoreForLines(clearedCount, level) + 50 * (combo - 1) * level
+    lines += clearedCount
+    lineClears = bumpLineClear(lineClears, clearedCount)
+    events.push({ type: 'line-clear', payload: { count: clearedCount, rows: fullRows } })
+
+    const newLevel = Math.floor(lines / 10) + 1
+    if (newLevel > level) {
+      level = newLevel
+      events.push({ type: 'level-up', payload: { level } })
     }
   }
 
-  // --- Apply gravity ---
-  const gravResult = applyGravity(gravityState, board, piece, dtMs, level, softDrop)
-  piece = gravResult.piece
-  gravityState = gravResult.gravityState
-  const shouldLock = gravResult.locked
-
-  if (shouldLock) {
-    // Lock piece onto board
-    board = lockPieceOntoBoard(board, piece)
-    events.push({ type: 'piece-lock' })
-
-    // Detect and clear full lines
-    const fullRows = detectFullRows(board)
-    if (fullRows.length > 0) {
-      board = clearRows(board, fullRows)
-      const clearedCount = fullRows.length
-      const pointsGained = scoreForLines(clearedCount, level)
-      score += pointsGained
-      lines += clearedCount
-      lineClears = bumpLineClear(lineClears, clearedCount)
-
-      events.push({ type: 'line-clear', payload: { count: clearedCount, rows: fullRows } })
-
-      // Check level up
-      const prevLevel = level
-      const newLevel = Math.floor(lines / 10) + 1
-      if (newLevel > prevLevel) {
-        level = newLevel
-        events.push({ type: 'level-up', payload: { level } })
-      }
-    }
-
-    // Spawn next piece
-    const draw = drawFromBag(pieceBag)
-    pieceBag = draw.bag
-    const newPieceType = nextPiece
-    nextPiece = draw.type
-    const newPiece = spawnPiece(newPieceType)
-
-    if (isCollision(board, getCells(newPiece))) {
-      // Game over — spawn position occupied
-      events.push({ type: 'game-over' })
-      return {
-        state: {
-          ...state,
-          board,
-          activePiece: null,
-          nextPiece,
-          score,
-          level,
-          lines,
-          lineClears,
-          phase: 'gameover',
-          gravityState: initialGravityState(),
-          pieceBag,
-        },
-        events,
-      }
-    }
-
-    return {
-      state: {
-        ...state,
-        board,
-        activePiece: newPiece,
-        nextPiece,
-        score,
-        level,
-        lines,
-        lineClears,
-        phase: 'playing',
-        gravityState: initialGravityState(),
-        pieceBag,
-        holdUsed: false,
-        pieceCounts: bumpCount(state.pieceCounts, newPieceType),
-      },
-      events,
-    }
+  const draw = drawFromBag(state.pieceBag)
+  const newPiece = spawnPiece(state.nextPiece)
+  const nextState: GameState = {
+    ...state,
+    board,
+    nextPiece: draw.type,
+    score,
+    level,
+    lines,
+    combo,
+    lineClears,
+    gravityState: initialGravityState(),
+    pieceBag: draw.bag,
   }
 
-  // No lock event — return updated state
+  if (isCollision(board, getCells(newPiece))) {
+    events.push({ type: 'game-over' })
+    return { state: { ...nextState, activePiece: null, phase: 'gameover' }, events }
+  }
+
   return {
     state: {
-      ...state,
-      board,
-      activePiece: piece,
-      nextPiece,
-      score,
-      level,
-      lines,
-      lineClears,
-      gravityState,
-      pieceBag,
+      ...nextState,
+      activePiece: newPiece,
+      holdUsed: false,
+      pieceCounts: bumpCount(state.pieceCounts, newPiece.type),
     },
     events,
   }
