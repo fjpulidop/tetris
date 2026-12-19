@@ -142,7 +142,7 @@ async function main(): Promise<void> {
     boardRenderer.resize(cellSize, offsetX, offsetY)
     pieceRenderer.resize(cellSize, offsetX, offsetY)
     effectsRenderer.resize(cellSize, offsetX, offsetY)
-    hud.resize(cellSize, offsetX)
+    hud.resize(cellSize, offsetX, offsetY)
     touchInput.resize(cellSize)
     pauseModal.resize(window.innerWidth, window.innerHeight)
 
@@ -326,6 +326,7 @@ async function main(): Promise<void> {
     const result = updateGameState(fresh, [GameAction.Start], 0)
     state = result.state
     prevPhase = state.phase
+    hud.updateCombo(state.combo)
 
     hud.setVisible(true)
   }
@@ -349,6 +350,7 @@ async function main(): Promise<void> {
 
     state = createGameState()
     prevPhase = state.phase
+    hud.updateCombo(state.combo)
 
     mainMenu = new MainMenu(mainMenuContainer, app)
     mainMenu.onExit = handleExit
@@ -410,6 +412,7 @@ async function main(): Promise<void> {
       const result = updateGameState(state, allActions, LOGIC_TICK_MS)
       state = result.state
       renderState = state
+      hud.updateCombo(state.combo)
 
       // Detect intro → playing transition: destroy main menu and reveal HUD
       if (phaseBeforeUpdate === 'intro' && state.phase === 'playing') {
