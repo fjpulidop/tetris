@@ -17,6 +17,12 @@ const LABEL_COLOR = 0x8888cc
 const VALUE_COLOR = 0xffffff
 const PANEL_BACKGROUND = 0x12122a
 const COMBO_NOTICE_MS = 1200
+/** Lines needed per level (mirrors the engine rule: level = floor(lines / 10) + 1). */
+export const LINES_PER_LEVEL = 10
+const LEVEL_BAR_W = 72
+const LEVEL_BAR_H = 6
+const LEVEL_BAR_TRACK = 0x2a2a55
+const LEVEL_BAR_FILL = 0x8888cc
 /** T-SPIN / B2B notices stay visible this long (ms) after the latest activation. */
 export const PLAY_NOTICE_MS = 2000
 
@@ -56,6 +62,10 @@ export class HUD {
   private scoreValue: Text
   private levelLabel: Text
   private levelValue: Text
+  private levelBar: Graphics
+  private levelBarY = 0
+  private lastBarFilled = -1
+  private barVisible = true
   private linesLabel: Text
   private linesValue: Text
   private comboNotice: Text
@@ -106,6 +116,7 @@ export class HUD {
     this.scoreValue = new Text({ text: '0', style: valueStyle })
     this.levelLabel = new Text({ text: 'LEVEL', style: labelStyle })
     this.levelValue = new Text({ text: '1', style: valueStyle })
+    this.levelBar = new Graphics()
     this.linesLabel = new Text({ text: 'LINES', style: labelStyle })
     this.linesValue = new Text({ text: '0', style: valueStyle })
     this.comboNotice = new Text({
@@ -138,6 +149,7 @@ export class HUD {
       ...COUNT_ORDER.map((t) => this.countRows[t]),
       this.scoreLabel, this.scoreValue,
       this.levelLabel, this.levelValue,
+      this.levelBar,
       this.linesLabel, this.linesValue,
       this.comboNotice,
       this.tSpinNotice,
@@ -210,7 +222,12 @@ export class HUD {
 
     this.levelValue.x = pad
     this.levelValue.y = y
-    y += 28
+    y += 24
+
+    this.levelBar.x = pad
+    this.levelBar.y = y
+    this.levelBarY = y
+    y += LEVEL_BAR_H + 14
 
     this.linesLabel.x = pad
     this.linesLabel.y = y
@@ -284,6 +301,8 @@ export class HUD {
       this.lastLines = state.lines
     }
 
+    this.updateLevelBar(state)
+
     this.timerText.visible = state.mode === 'sprint'
     if (state.mode === 'sprint') {
       const t = formatTime(state.elapsedMs)
@@ -315,6 +334,29 @@ export class HUD {
     if (state.phase === 'gameover') {
       // Could show a game-over indicator — for now handled by main.ts
     }
+  }
+
+  /** Redraw the next-level progress bar; hidden in SPRINT (level is fixed). */
+  private updateLevelBar(state: GameState): void {
+    const show = state.mode !== 'sprint'
+    this.levelBar.visible = show
+    this.barVisible = show
+    const filled = state.lines % LINES_PER_LEVEL
+    if (filled === this.lastBarFilled) return
+    this.lastBarFilled = filled
+    const bar = this.levelBar
+    bar.clear()
+    bar.roundRect(0, 0, LEVEL_BAR_W, LEVEL_BAR_H, 2)
+    bar.fill({ color: LEVEL_BAR_TRACK, alpha: 1 })
+    if (filled > 0) {
+      bar.roundRect(0, 0, (LEVEL_BAR_W * filled) / LINES_PER_LEVEL, LEVEL_BAR_H, 2)
+      bar.fill({ color: LEVEL_BAR_FILL, alpha: 1 })
+    }
+  }
+
+  /** Level progress for tests: lines into the current level, of the total needed. */
+  getLevelProgress(): { filled: number; total: number; visible: boolean; y: number } {
+    return { filled: Math.max(0, this.lastBarFilled), total: LINES_PER_LEVEL, visible: this.barVisible, y: this.levelBarY }
   }
 
   /** Current layout of the HOLD and NEXT boxes (container-local coordinates). */
