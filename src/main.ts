@@ -23,6 +23,7 @@ import { createPixiApp } from './renderer/app.js'
 import { BackgroundRenderer } from './renderer/background.js'
 import { BoardRenderer } from './renderer/boardRenderer.js'
 import { PieceRenderer } from './renderer/pieceRenderer.js'
+import { NeonGlow } from './renderer/neonGlow.js'
 import { EffectsRenderer } from './renderer/effects.js'
 import { attachPostProcess } from './renderer/postProcess.js'
 
@@ -82,6 +83,7 @@ async function main(): Promise<void> {
 
   // Instantiate renderers, input handlers, HUD, PauseModal
   const backgroundRenderer = new BackgroundRenderer(backgroundContainer)
+  const boardGlow = new NeonGlow(boardContainer)
   const boardRenderer = new BoardRenderer(boardContainer)
   const pieceRenderer = new PieceRenderer(pieceContainer)
   const effectsRenderer = new EffectsRenderer(effectsContainer)
@@ -146,6 +148,7 @@ async function main(): Promise<void> {
     const { cellSize, offsetX, offsetY } = computeLayout()
 
     backgroundRenderer.resize(window.innerWidth, window.innerHeight)
+    boardGlow.resize(cellSize, offsetX, offsetY)
     boardRenderer.resize(cellSize, offsetX, offsetY)
     pieceRenderer.resize(cellSize, offsetX, offsetY)
     effectsRenderer.resize(cellSize, offsetX, offsetY)
@@ -511,6 +514,7 @@ async function main(): Promise<void> {
 
     // Render at native display rate (background animates in every phase)
     backgroundRenderer.tick(delta)
+    boardGlow.update(renderState)
     boardRenderer.update(renderState)
     pieceRenderer.update(renderState)
     hud.update(renderState)

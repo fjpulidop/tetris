@@ -424,7 +424,11 @@ function lockPieceAndAdvance(
   // T-Spin is judged against the board BEFORE the piece is locked and rows cleared.
   const tSpin = lastRotation && isTSpin(state.board, piece)
   let board = lockPieceOntoBoard(state.board, piece)
-  events.push({ type: 'piece-lock', payload: { tSpin } })
+  events.push({
+    type: 'piece-lock',
+    payload: { tSpin },
+    lock: { pieceType: piece.type, cells: getCells(piece) },
+  })
 
   const fullRows = detectFullRows(board)
   const clearedCount = fullRows.length
