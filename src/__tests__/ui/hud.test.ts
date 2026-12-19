@@ -1,0 +1,102 @@
+/** HUD layout/hold tests with a lightweight pixi mock. */
+import { describe, it, expect, vi } from 'vitest'
+vi.mock('pixi.js', () => {
+  class MockContainer {
+    children: MockContainer[] = []
+    x = 0
+    y = 0
+    width = 0
+    height = 0
+    eventMode: string = 'none'
+    cursor: string = 'default'
+    private _listeners: Record<string, Array<() => void>> = {}
+
+    addChild(child: MockContainer): MockContainer {
+      this.children.push(child)
+      return child
+    }
+
+    removeChild(child: MockContainer): MockContainer {
+      const idx = this.children.indexOf(child)
+      if (idx !== -1) this.children.splice(idx, 1)
+      return child
+    }
+
+    on(event: string, handler: () => void): this {
+      if (!this._listeners[event]) this._listeners[event] = []
+      this._listeners[event]!.push(handler)
+      return this
+    }
+
+    emit(event: string): void {
+      for (const h of this._listeners[event] ?? []) h()
+    }
+  }
+
+  class MockGraphics extends MockContainer {
+    alpha = 1
+    clear(): this { return this }
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    rect(...args: number[]): this { return this }
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    roundRect(...args: number[]): this { return this }
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    fill(opts: unknown): this { return this }
+  }
+
+  class MockText extends MockContainer {
+    text = ''
+    style: Record<string, unknown> = {}
+    constructor(opts: { text?: string; style?: Record<string, unknown> }) {
+      super()
+      this.text = opts.text ?? ''
+      this.style = opts.style ?? {}
+    }
+  }
+
+  class MockTextStyle {
+    fill: unknown
+    fontSize?: number
+    fontFamily?: string
+    fontWeight?: string
+    letterSpacing?: number
+    constructor(opts: Record<string, unknown>) { Object.assign(this, opts) }
+  }
+
+  return {
+    Container: MockContainer,
+    Graphics: MockGraphics,
+    Text: MockText,
+    TextStyle: MockTextStyle,
+  }
+})
+
+import { Container } from 'pixi.js'
+import { HUD } from '../../ui/hud.js'
+import { createGameState } from '../../engine/gameState.js'
+
+function makeHud() {
+  const hud = new HUD(new Container() as never)
+  hud.resize(30, 10)
+  return hud
+}
+
+describe('HUD hold box', () => {
+  it('C10: HOLD box is above NEXT box and labelled HOLD', () => {
+    const l = makeHud().getLayout()
+    expect(l.holdLabel).toBe('HOLD')
+    expect(l.nextLabel).toBe('NEXT')
+    expect(l.holdBox.y + l.holdBox.height).toBeLessThan(l.nextBox.y)
+  })
+
+  it('C11: empty hold renders without error and box exists', () => {
+    const hud = makeHud()
+    expect(() => hud.update(createGameState())).not.toThrow()
+    expect(hud.getLayout().holdBox.height).toBeGreaterThan(0)
+  })
+
+  it('draws held piece when hold is set', () => {
+    const hud = makeHud()
+    expect(() => hud.update({ ...createGameState(), holdPiece: 'T' })).not.toThrow()
+  })
+})
