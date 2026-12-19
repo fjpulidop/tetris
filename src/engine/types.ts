@@ -23,6 +23,7 @@ export enum GameAction {
   HardDrop = 'HardDrop',
   Pause = 'Pause',
   Start = 'Start',
+  Hold = 'Hold',
 }
 
 /** Types of events the engine can emit during a tick. */

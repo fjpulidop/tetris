@@ -199,3 +199,17 @@ describe('Group F — SoftDrop fires every tick (no DAS/ARR)', () => {
     }
   })
 })
+
+describe('Hold keys', () => {
+  it.each(['KeyC', 'ShiftLeft', 'ShiftRight'])('C8/C9: %s buffers Hold', code => {
+    pressKey(code)
+    releaseKey(code)
+    expect(kb.flush()).toEqual([GameAction.Hold])
+  })
+
+  it('ignores browser auto-repeat of Hold keys', () => {
+    pressKey('KeyC')
+    pressKey('KeyC', { repeat: true })
+    expect(kb.flush()).toEqual([GameAction.Hold])
+  })
+})

@@ -35,6 +35,10 @@ export interface GameState {
   gravityState: GravityState
   /** 7-bag randomizer queue. Stored in state for purity (no module-level vars). */
   pieceBag: PieceType[]
+  /** Piece stored in the hold slot, or null when empty. */
+  holdPiece: PieceType | null
+  /** True once the current falling piece has been held (one hold per piece). */
+  holdUsed: boolean
 }
 
 /**
@@ -129,6 +133,8 @@ export function createGameState(): GameState {
     phase: 'intro',
     gravityState: initialGravityState(),
     pieceBag: bag2,
+    holdPiece: null,
+    holdUsed: false,
   }
 }
 
@@ -185,6 +191,38 @@ export function updateGameState(
   // If there's no active piece, there's nothing to do
   if (state.activePiece === null) {
     return { state, events }
+  }
+
+  // --- Hold: swap/store the falling piece, once per falling piece ---
+  if (actions.includes(GameAction.Hold) && !state.holdUsed) {
+    const current = state.activePiece.type
+    let incoming: PieceType
+    let nextPiece = state.nextPiece
+    let pieceBag = state.pieceBag
+    if (state.holdPiece === null) {
+      // First hold: NEXT becomes the falling piece, queue advances
+      incoming = nextPiece
+      const draw = drawFromBag(pieceBag)
+      nextPiece = draw.type
+      pieceBag = draw.bag
+    } else {
+      incoming = state.holdPiece
+    }
+    const newPiece = spawnPiece(incoming)
+    const held: GameState = {
+      ...state,
+      activePiece: newPiece,
+      nextPiece,
+      pieceBag,
+      holdPiece: current,
+      holdUsed: true,
+      gravityState: initialGravityState(),
+    }
+    if (isCollision(state.board, getCells(newPiece))) {
+      events.push({ type: 'game-over' })
+      return { state: { ...held, activePiece: null, phase: 'gameover' }, events }
+    }
+    return { state: held, events }
   }
 
   let board = state.board
@@ -301,6 +339,7 @@ export function updateGameState(
         phase: 'playing',
         gravityState: initialGravityState(),
         pieceBag,
+        holdUsed: false,
       },
       events,
     }
@@ -376,6 +415,7 @@ export function updateGameState(
         phase: 'playing',
         gravityState: initialGravityState(),
         pieceBag,
+        holdUsed: false,
       },
       events,
     }
