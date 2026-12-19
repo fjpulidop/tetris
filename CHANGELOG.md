@@ -4,6 +4,7 @@ Every pull request adds a line under **Unreleased** saying what changed for play
 
 ## Unreleased
 
+- Lock a T piece with a rotation into a tight slot (3 of its 4 corners filled) for a T-SPIN bonus, and chain Tetrises or T-Spin line clears for a x1.5 Back-to-Back bonus; "T-SPIN" and "B2B" appear briefly beside the board.
 - Clear lines with consecutive pieces to earn increasing combo bonuses and briefly see your streak beside the board.
 - Draw the active piece above its landing preview when their cells overlap.
 - New RECORDS table: your 5 best scores are saved in the browser and shown on the game-over screen and from the main menu; a top-5 score asks for 3 initials first.

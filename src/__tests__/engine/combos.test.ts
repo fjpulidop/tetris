@@ -32,10 +32,10 @@ describe('consecutive line-clear combos', () => {
     expect(first.state).toMatchObject({ combo: 1, lines: 9, level: 1, score: 800 })
 
     const second = dropIntoWell(first.state)
-    expect(second.state).toMatchObject({ combo: 2, lines: 13, level: 2, score: 1650 })
+    expect(second.state).toMatchObject({ combo: 2, lines: 13, level: 2, score: 2050 })
 
     const third = dropIntoWell(second.state)
-    expect(third.state).toMatchObject({ combo: 3, lines: 14, level: 2, score: 2050 })
+    expect(third.state).toMatchObject({ combo: 3, lines: 14, level: 2, score: 2450 })
   })
 
   it('C4: resets after a lock without a clear and starts fresh in a new game', () => {
@@ -44,11 +44,11 @@ describe('consecutive line-clear combos', () => {
     expect(second.state.combo).toBe(2)
 
     const missed = updateGameState(second.state, [GameAction.HardDrop], 0)
-    expect(missed.state).toMatchObject({ combo: 0, lines: 8, score: 1650 })
+    expect(missed.state).toMatchObject({ combo: 0, lines: 8, score: 2050 })
 
     const well = startWithWell(1)
     const next = dropIntoWell({ ...missed.state, board: well.board })
-    expect(next.state).toMatchObject({ combo: 1, lines: 9, score: 1750 })
+    expect(next.state).toMatchObject({ combo: 1, lines: 9, score: 2150 })
     expect(well.combo).toBe(0)
   })
 
@@ -57,9 +57,9 @@ describe('consecutive line-clear combos', () => {
     const activePiece = { type: 'I', rotation: 1, row: BOARD_ROWS - 4, col: -2 } as const
     const second = updateGameState({ ...first.state, activePiece }, [], LOCK_DELAY_MS)
     expect(second.events.map(event => event.type)).toEqual(['piece-lock', 'line-clear'])
-    expect(second.state).toMatchObject({ combo: 2, lines: 8, score: 1650 })
+    expect(second.state).toMatchObject({ combo: 2, lines: 8, score: 2050 })
 
     const third = dropIntoWell(second.state)
-    expect(third.state).toMatchObject({ combo: 3, lines: 9, score: 1850 })
+    expect(third.state).toMatchObject({ combo: 3, lines: 9, score: 2250 })
   })
 })

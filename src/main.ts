@@ -433,6 +433,7 @@ async function main(): Promise<void> {
       state = result.state
       renderState = state
       hud.updateCombo(state.combo)
+      hud.showPlayNotices(result.events)
 
       // Detect intro → playing transition: destroy main menu and reveal HUD
       if (phaseBeforeUpdate === 'intro' && state.phase === 'playing') {

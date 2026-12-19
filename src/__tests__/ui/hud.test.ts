@@ -214,3 +214,65 @@ describe('HUD combo notice', () => {
     expect(notice.visible).toBe(false)
   })
 })
+
+describe('HUD T-SPIN / B2B notices', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function setup() {
+    const stage = new Container()
+    const hud = new HUD(stage)
+    hud.resize(30, 150, 40)
+    const [panel] = stage.children
+    const find = (label: string) => {
+      const n = panel?.children.find((c) => c instanceof Text && c.text === label)
+      if (!(n instanceof Text)) throw new Error(`missing ${label}`)
+      return n
+    }
+    return { hud, tSpin: find('T-SPIN'), b2b: find('B2B') }
+  }
+
+  it('C6: notices show together, vanish after ~2 s and restart when retriggered', () => {
+    const { hud, tSpin, b2b } = setup()
+    expect(tSpin.visible).toBe(false)
+    expect(b2b.visible).toBe(false)
+
+    hud.showPlayNotices([
+      { type: 'piece-lock', payload: { tSpin: true } },
+      { type: 'line-clear', payload: { count: 2, rows: [], tSpin: true, backToBack: true } },
+    ])
+    expect(tSpin.visible && b2b.visible).toBe(true)
+
+    vi.advanceTimersByTime(1500)
+    hud.showTSpin() // restarts only the T-SPIN timer
+    vi.advanceTimersByTime(499)
+    expect(tSpin.visible).toBe(true)
+    expect(b2b.visible).toBe(true)
+    vi.advanceTimersByTime(1)
+    expect(b2b.visible).toBe(false)
+    expect(tSpin.visible).toBe(true)
+    vi.advanceTimersByTime(1500)
+    expect(tSpin.visible).toBe(false)
+  })
+
+  it('ignores events without T-Spin or B2B', () => {
+    const { hud, tSpin, b2b } = setup()
+    hud.showPlayNotices([
+      { type: 'piece-lock', payload: { tSpin: false } },
+      { type: 'line-clear', payload: { count: 1, rows: [], tSpin: false, backToBack: false } },
+    ])
+    expect(tSpin.visible || b2b.visible).toBe(false)
+  })
+
+  it('stacks below the combo notice, right-aligned to the board', () => {
+    const { tSpin, b2b } = setup()
+    expect(tSpin.anchor.x).toBe(1)
+    expect(b2b.y - tSpin.y).toBe(30)
+    expect(tSpin.y).toBeGreaterThan(40)
+  })
+})
