@@ -164,6 +164,8 @@ async function main(): Promise<void> {
 
   const gameOverOverlay = new GameOverOverlay(modalContainer)
   gameOverOverlay.onReturnToMenu = () => navigateToTitle()
+  // While typing initials, key presses must not become game actions.
+  gameOverOverlay.onEntryActiveChange = (active) => keyboard.setSuspended(active)
 
   // Resize listener
   window.addEventListener('resize', handleResize)
@@ -259,6 +261,14 @@ async function main(): Promise<void> {
    */
   function attachIntroKeyListener(): () => void {
     const handler = (e: KeyboardEvent): void => {
+      if (mainMenu?.isShowingRecords() === true) {
+        // Records screen open: Escape/Enter go back instead of exiting/starting
+        if (e.code === 'Escape' || e.code === 'Enter') {
+          e.preventDefault()
+          mainMenu.closeRecords()
+        }
+        return
+      }
       if (e.code === 'Escape') {
         e.preventDefault()
         handleExit()
@@ -375,11 +385,13 @@ async function main(): Promise<void> {
     // Drain accumulated time in fixed logic steps
     while (accumulator >= LOGIC_TICK_MS) {
       // Collect all actions from this tick
-      const bufferedActions = [
+      let bufferedActions = [
         ...keyboard.flush(),
         ...touchInput.flush(),
         ...(mainMenu?.flushActions() ?? []),
       ]
+      // Records screen open over the menu: nothing may start the game
+      if (mainMenu?.isShowingRecords() === true) bufferedActions = []
       const heldActions = [
         ...keyboard.getHeldActions(LOGIC_TICK_MS),
         ...touchInput.getHeldActions(LOGIC_TICK_MS),

@@ -25,6 +25,8 @@ function playingState(board: Board = emptyBoard(), activePiece = I_PIECE): GameS
     phase: 'playing',
     gravityState: initialGravityState(),
     pieceBag: ['T'],
+    holdPiece: null,
+    holdUsed: false,
   }
 }
 

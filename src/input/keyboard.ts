@@ -32,6 +32,9 @@ const KEY_ACTION_MAP: Record<string, GameAction> = {
   Escape: GameAction.Pause,
   KeyP: GameAction.Pause,
   Enter: GameAction.Start,
+  KeyC: GameAction.Hold,
+  ShiftLeft: GameAction.Hold,
+  ShiftRight: GameAction.Hold,
 }
 
 /** Actions that should be reported while the key is held (for the game loop). */
@@ -62,13 +65,20 @@ export class KeyboardInput {
   private heldKeys: Set<string> = new Set()
   private dasStates: Map<string, DASState> = new Map()
 
+  /** While true (e.g. typing initials) key presses do not become game actions. */
+  private suspended = false
+
   private onKeyDown: (e: KeyboardEvent) => void
   private onKeyUp: (e: KeyboardEvent) => void
 
   constructor() {
     this.onKeyDown = (e: KeyboardEvent) => {
+      if (this.suspended) return
       const action = KEY_ACTION_MAP[e.code]
       if (action === undefined) return
+
+      // Hold fires once per physical press; ignore browser auto-repeat
+      if (action === GameAction.Hold && e.repeat) return
 
       // Prevent browser scroll on arrow keys / space
       if (['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp', 'Space'].includes(e.code)) {
@@ -119,6 +129,16 @@ export class KeyboardInput {
 
     window.addEventListener('keydown', this.onKeyDown)
     window.addEventListener('keyup', this.onKeyUp)
+  }
+
+  /** Suspend/resume turning key presses into actions. Suspending drops held state. */
+  setSuspended(suspended: boolean): void {
+    this.suspended = suspended
+    if (suspended) {
+      this.heldKeys.clear()
+      this.dasStates.clear()
+      this.buffer = []
+    }
   }
 
   /**
