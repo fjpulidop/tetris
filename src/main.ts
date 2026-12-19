@@ -464,7 +464,10 @@ async function main(): Promise<void> {
     const justGameOver = prevPhase !== 'gameover' && currentPhase === 'gameover'
 
     if (justGameOver) {
-      gameOverOverlay.show(state.score, state.lines)
+      gameOverOverlay.show(state.score, state.lines, {
+        pieceCounts: state.pieceCounts,
+        lineClears: state.lineClears,
+      })
     }
 
     prevPhase = currentPhase

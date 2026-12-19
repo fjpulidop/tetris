@@ -39,6 +39,33 @@ export interface GameState {
   holdPiece: PieceType | null
   /** True once the current falling piece has been held (one hold per piece). */
   holdUsed: boolean
+  /** Pieces that have become the active piece this game, per type. */
+  pieceCounts: PieceCounts
+  /** Line-clear plays this game, by lines cleared at once (1-4). */
+  lineClears: LineClearCounts
+}
+
+/** Number of line-clear plays per size: 1 = single, 2 = double, 3 = triple, 4 = quadruple. */
+export type LineClearCounts = Record<1 | 2 | 3 | 4, number>
+
+function emptyLineClears(): LineClearCounts {
+  return { 1: 0, 2: 0, 3: 0, 4: 0 }
+}
+
+function bumpLineClear(counts: LineClearCounts, n: number): LineClearCounts {
+  const k = Math.min(4, Math.max(1, n)) as 1 | 2 | 3 | 4
+  return { ...counts, [k]: counts[k] + 1 }
+}
+
+/** Number of pieces spawned per type in the current game. */
+export type PieceCounts = Record<PieceType, number>
+
+function emptyPieceCounts(): PieceCounts {
+  return { I: 0, O: 0, T: 0, S: 0, Z: 0, J: 0, L: 0 }
+}
+
+function bumpCount(counts: PieceCounts, type: PieceType): PieceCounts {
+  return { ...counts, [type]: counts[type] + 1 }
 }
 
 /**
@@ -135,6 +162,8 @@ export function createGameState(): GameState {
     pieceBag: bag2,
     holdPiece: null,
     holdUsed: false,
+    pieceCounts: emptyPieceCounts(),
+    lineClears: emptyLineClears(),
   }
 }
 
@@ -165,7 +194,10 @@ export function updateGameState(
   // --- Phase guard ---
   if (state.phase === 'intro') {
     if (actions.includes(GameAction.Start)) {
-      return { state: { ...state, phase: 'playing' }, events }
+      // The first piece becomes active when the game starts: count it now.
+      const first = state.activePiece
+      const pieceCounts = first ? bumpCount(state.pieceCounts, first.type) : state.pieceCounts
+      return { state: { ...state, phase: 'playing', pieceCounts }, events }
     }
     return { state, events }
   }
@@ -217,6 +249,8 @@ export function updateGameState(
       holdPiece: current,
       holdUsed: true,
       gravityState: initialGravityState(),
+      // Only a fresh piece (taken from NEXT) counts; swapping the held piece back does not.
+      pieceCounts: state.holdPiece === null ? bumpCount(state.pieceCounts, incoming) : state.pieceCounts,
     }
     if (isCollision(state.board, getCells(newPiece))) {
       events.push({ type: 'game-over' })
@@ -231,6 +265,7 @@ export function updateGameState(
   let score = state.score
   let level = state.level
   let lines = state.lines
+  let lineClears = state.lineClears
   let pieceBag = state.pieceBag
   let nextPiece = state.nextPiece
 
@@ -288,6 +323,7 @@ export function updateGameState(
       const pointsGained = scoreForLines(clearedCount, level)
       score += pointsGained
       lines += clearedCount
+      lineClears = bumpLineClear(lineClears, clearedCount)
 
       events.push({ type: 'line-clear', payload: { count: clearedCount, rows: fullRows } })
 
@@ -319,6 +355,7 @@ export function updateGameState(
           score,
           level,
           lines,
+          lineClears,
           phase: 'gameover',
           gravityState: initialGravityState(),
           pieceBag,
@@ -336,10 +373,12 @@ export function updateGameState(
         score,
         level,
         lines,
+        lineClears,
         phase: 'playing',
         gravityState: initialGravityState(),
         pieceBag,
         holdUsed: false,
+        pieceCounts: bumpCount(state.pieceCounts, newPieceType),
       },
       events,
     }
@@ -364,6 +403,7 @@ export function updateGameState(
       const pointsGained = scoreForLines(clearedCount, level)
       score += pointsGained
       lines += clearedCount
+      lineClears = bumpLineClear(lineClears, clearedCount)
 
       events.push({ type: 'line-clear', payload: { count: clearedCount, rows: fullRows } })
 
@@ -395,6 +435,7 @@ export function updateGameState(
           score,
           level,
           lines,
+          lineClears,
           phase: 'gameover',
           gravityState: initialGravityState(),
           pieceBag,
@@ -412,10 +453,12 @@ export function updateGameState(
         score,
         level,
         lines,
+        lineClears,
         phase: 'playing',
         gravityState: initialGravityState(),
         pieceBag,
         holdUsed: false,
+        pieceCounts: bumpCount(state.pieceCounts, newPieceType),
       },
       events,
     }
@@ -431,6 +474,7 @@ export function updateGameState(
       score,
       level,
       lines,
+      lineClears,
       gravityState,
       pieceBag,
     },

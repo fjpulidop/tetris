@@ -100,3 +100,21 @@ describe('HUD hold box', () => {
     expect(() => hud.update({ ...createGameState(), holdPiece: 'T' })).not.toThrow()
   })
 })
+
+describe('HUD piece counters', () => {
+  it('C1/C2: seven rows I,O,T,S,Z,J,L, zero at start', () => {
+    const hud = makeHud()
+    hud.update(createGameState())
+    const rows = hud.getCountTexts()
+    expect(rows).toHaveLength(7)
+    expect(rows.map((r) => r.trim().split(/\s+/))).toEqual(
+      ['I', 'O', 'T', 'S', 'Z', 'J', 'L'].map((t) => [t, '0']),
+    )
+  })
+
+  it('C3: row text follows the counts', () => {
+    const hud = makeHud()
+    hud.update({ ...createGameState(), pieceCounts: { I: 0, O: 0, T: 12, S: 0, Z: 0, J: 0, L: 0 } })
+    expect(hud.getCountTexts()[2]!.trim()).toBe('T   12')
+  })
+})

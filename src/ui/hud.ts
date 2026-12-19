@@ -7,6 +7,7 @@
 import { Container, Graphics, Text, TextStyle } from 'pixi.js'
 import type { GameState } from '../engine/gameState.js'
 import { PIECE_SHAPES } from '../engine/pieces.js'
+import type { PieceType } from '../engine/types.js'
 import { CELL_COLORS } from '../renderer/boardRenderer.js'
 import { PIECE_COLORS } from '../engine/pieces.js'
 
@@ -16,6 +17,13 @@ const PANEL_BACKGROUND = 0x12122a
 
 /** Width of the HUD panel in pixels (used for layout). */
 const HUD_PANEL_WIDTH = 120
+
+const COUNT_ORDER: PieceType[] = ['I', 'O', 'T', 'S', 'Z', 'J', 'L']
+const COUNT_ROW_H = 16
+
+function formatCountRow(type: PieceType, n: number): string {
+  return `${type}  ${String(n).padStart(3, ' ')}`
+}
 
 const PIECE_BOX_BORDER = 0x4444aa
 const PIECE_BOX_FILL = 0x0a0a1c
@@ -49,6 +57,8 @@ export class HUD {
   private holdPreview: Graphics
   private nextLabel: Text
   private nextPreview: Graphics
+  private countLabel: Text
+  private countRows: Record<PieceType, Text>
   private muteButton: Text
   private _onMuteToggle: ((muted: boolean) => void) | null = null
   private _muted = false
@@ -59,6 +69,7 @@ export class HUD {
   private lastLines = -1
   private lastNextPiece = ''
   private lastHoldPiece: string | null = ''
+  private lastCounts: Record<PieceType, number> | null = null
   private holdBox: HudBox = { x: 0, y: 0, width: 0, height: 0 }
   private nextBox: HudBox = { x: 0, y: 0, width: 0, height: 0 }
 
@@ -86,7 +97,16 @@ export class HUD {
     this.nextLabel = new Text({ text: 'NEXT', style: labelStyle })
     this.nextPreview = new Graphics()
 
+    this.countLabel = new Text({ text: 'PIECES', style: labelStyle })
+    const rowStyle = new TextStyle({ fill: VALUE_COLOR, fontSize: 12, fontFamily: 'monospace' })
+    this.countRows = {} as Record<PieceType, Text>
+    for (const t of COUNT_ORDER) {
+      this.countRows[t] = new Text({ text: formatCountRow(t, 0), style: rowStyle })
+    }
+
     for (const elem of [
+      this.countLabel,
+      ...COUNT_ORDER.map((t) => this.countRows[t]),
       this.scoreLabel, this.scoreValue,
       this.levelLabel, this.levelValue,
       this.linesLabel, this.linesValue,
@@ -130,10 +150,6 @@ export class HUD {
     this.container.y = hudY
 
     // Draw panel background
-    this.panel.clear()
-    this.panel.roundRect(0, 0, HUD_PANEL_WIDTH, 420, 8)
-    this.panel.fill({ color: PANEL_BACKGROUND, alpha: 0.85 })
-
     let y = 12
     const pad = 8
 
@@ -178,6 +194,20 @@ export class HUD {
     this.nextPreview.y = y + PIECE_BOX_PAD
     y += PIECE_BOX_H + 14
 
+    this.countLabel.x = pad
+    this.countLabel.y = y
+    y += 18
+    for (const t of COUNT_ORDER) {
+      this.countRows[t].x = pad
+      this.countRows[t].y = y
+      y += COUNT_ROW_H
+    }
+    y += 10
+
+    this.panel.clear()
+    this.panel.roundRect(0, 0, HUD_PANEL_WIDTH, y + 30, 8)
+    this.panel.fill({ color: PANEL_BACKGROUND, alpha: 0.85 })
+
     for (const b of [this.holdBox, this.nextBox]) {
       this.panel.roundRect(b.x, b.y, b.width, b.height, 4)
       this.panel.fill({ color: PIECE_BOX_BORDER, alpha: 1 })
@@ -217,6 +247,14 @@ export class HUD {
       this.lastHoldPiece = state.holdPiece
     }
 
+    const counts = state.pieceCounts
+    for (const t of COUNT_ORDER) {
+      if (this.lastCounts === null || this.lastCounts[t] !== counts[t]) {
+        this.countRows[t].text = formatCountRow(t, counts[t])
+      }
+    }
+    this.lastCounts = { ...counts }
+
     // Show game over overlay
     if (state.phase === 'gameover') {
       // Could show a game-over indicator — for now handled by main.ts
@@ -231,6 +269,11 @@ export class HUD {
       holdBox: { ...this.holdBox },
       nextBox: { ...this.nextBox },
     }
+  }
+
+  /** Text of the seven piece-count rows in I,O,T,S,Z,J,L order (for tests). */
+  getCountTexts(): string[] {
+    return COUNT_ORDER.map((t) => this.countRows[t].text)
   }
 
   setVisible(visible: boolean): void {

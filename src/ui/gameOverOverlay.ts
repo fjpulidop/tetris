@@ -26,6 +26,33 @@ import {
   qualifies,
   saveScores,
 } from '../storage/highScores.js'
+import type { PieceType } from '../engine/types.js'
+
+const SUMMARY_LINES = 7
+const MAX_RECORD_LINES = 5
+const PIECE_ORDER: PieceType[] = ['I', 'O', 'T', 'S', 'Z', 'J', 'L']
+
+/** Per-game summary shown below the score. */
+export interface GameSummary {
+  pieceCounts: Record<PieceType, number>
+  /** Line-clear plays by lines cleared at once (1-4). */
+  lineClears: Record<1 | 2 | 3 | 4, number>
+}
+
+/** Build the summary text lines (pieces row, plays row with total lines). */
+export function formatSummary(summary: GameSummary, lines: number): string[] {
+  const p = summary.pieceCounts
+  const c = summary.lineClears
+  return [
+    'PIECES',
+    PIECE_ORDER.slice(0, 4).map(t => `${t}:${p[t]}`).join('  '),
+    PIECE_ORDER.slice(4).map(t => `${t}:${p[t]}`).join('  '),
+    'PLAYS',
+    `Single:${c[1]}  Double:${c[2]}`,
+    `Triple:${c[3]}  Quad:${c[4]}`,
+    `Total lines: ${lines}`,
+  ]
+}
 
 const COLOR_TITLE = 0xffffff
 const COLOR_SCORE = 0xaaaaff
@@ -49,6 +76,7 @@ export class GameOverOverlay {
   private background: Graphics
   private titleText: Text
   private scoreText: Text
+  private summaryText: Text
   private returnButton: Container
   private recordsText: Text
   private entryRoot: Container
@@ -95,6 +123,14 @@ export class GameOverOverlay {
     this.scoreText = new Text({ text: '', style: scoreStyle })
     this.scoreText.anchor.set(0.5, 0)
     this.panelRoot.addChild(this.scoreText)
+
+    // Summary (pieces by type, line-clear plays) — populated in show()
+    this.summaryText = new Text({
+      text: '',
+      style: new TextStyle({ fontSize: 16, fill: COLOR_SCORE, fontFamily: FONT_FAMILY, align: 'center' }),
+    })
+    this.summaryText.anchor.set(0.5, 0)
+    this.panelRoot.addChild(this.summaryText)
 
     // Return to Menu button
     this.returnButton = this.buildButton('RETURN TO MENU')
@@ -203,6 +239,7 @@ export class GameOverOverlay {
     this.panelRoot.addChild(this.entryRoot)
     this.returnButton.visible = false
     this.recordsText.visible = false
+    this.summaryText.visible = false
     this.keyHandler = (e: KeyboardEvent) => {
       // Swallow everything so no other listener sees it as a game key.
       e.preventDefault()
@@ -219,6 +256,7 @@ export class GameOverOverlay {
     this.panelRoot.removeChild(this.entryRoot)
     this.returnButton.visible = true
     this.recordsText.visible = true
+    this.summaryText.visible = true
     if (this.keyHandler !== null) {
       window.removeEventListener('keydown', this.keyHandler, true)
       this.keyHandler = null
@@ -264,8 +302,9 @@ export class GameOverOverlay {
    * Idempotent: calling show() when already visible does not add panelRoot twice
    * but does update the score text each time.
    */
-  show(score: number, lines: number): void {
+  show(score: number, lines: number, summary?: GameSummary): void {
     this.scoreText.text = `Score: ${score}  Lines: ${lines}`
+    this.summaryText.text = summary ? formatSummary(summary, lines).join('\n') : ''
     if (!this.visible) {
       this.stage.addChild(this.panelRoot)
       this.visible = true
@@ -300,20 +339,38 @@ export class GameOverOverlay {
     this.background.rect(0, 0, w, h)
     this.background.fill({ color: COLOR_BACKGROUND, alpha: BACKGROUND_ALPHA })
 
-    // Position title
+    // Top-down layout that fits tall and short screens (mobile): title, score,
+    // records table, summary (fonts scaled to the room left), button pinned at the bottom.
+    const margin = Math.max(8, h * 0.03)
+    const titleSize = Math.max(24, Math.min(48, Math.floor(h * 0.08), Math.floor(w / 9)))
+    this.titleText.style.fontSize = titleSize
     this.titleText.x = w / 2
-    this.titleText.y = h * 0.1
+    this.titleText.y = margin
 
-    // Position score text
+    const scoreSize = Math.max(14, Math.min(22, Math.floor(w / 18)))
+    this.scoreText.style.fontSize = scoreSize
     this.scoreText.x = w / 2
-    this.scoreText.y = h * 0.1 + 64
+    this.scoreText.y = margin + titleSize * 1.3
 
-    // Records table
+    const buttonY = h - margin - buttonH / 2
+    const contentTop = this.scoreText.y + scoreSize * 1.6
+    const contentAvail = Math.max(60, buttonY - buttonH / 2 - margin - contentTop)
+    const LH = 1.25
+    // Reserve the table's max height up front so show()/confirm never need a re-layout.
+    const recordLines = MAX_RECORD_LINES
+    const summaryLines = SUMMARY_LINES
+    // Share the room between records and summary proportionally to line counts.
+    const fs = Math.max(8, Math.min(18, Math.floor(contentAvail / ((recordLines + summaryLines + 1) * LH)), Math.floor(w / 24)))
+    this.recordsText.style.fontSize = fs
+    this.recordsText.style.lineHeight = fs * LH
     this.recordsText.x = w / 2
-    this.recordsText.y = h * 0.1 + 110
+    this.recordsText.y = contentTop
+    this.summaryText.style.fontSize = fs
+    this.summaryText.style.lineHeight = fs * LH
+    this.summaryText.x = w / 2
+    this.summaryText.y = contentTop + (recordLines + 1) * fs * LH
 
-    // Initials entry block (shares the table's area; only one is visible)
-    const ey = h * 0.1 + 110
+    const ey = contentTop
     this.entryRoot.x = 0
     this.entryRoot.y = 0
     this.entryPrompt.x = w / 2
@@ -347,6 +404,6 @@ export class GameOverOverlay {
     bg.fill({ color: COLOR_BUTTON_BG, alpha: 0.9 })
 
     this.returnButton.x = w / 2
-    this.returnButton.y = h * 0.88
+    this.returnButton.y = buttonY
   }
 }
