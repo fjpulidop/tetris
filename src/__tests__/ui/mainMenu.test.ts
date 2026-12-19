@@ -331,3 +331,45 @@ describe('MainMenu — destroy', () => {
     expect(() => menu.destroy()).not.toThrow()
   })
 })
+
+describe('MainMenu — RECORDS', () => {
+  function build() {
+    const stage = makeStage()
+    const menu = new MainMenu(stage as never, makeApp() as never)
+    const ints = collectInteractives(stage.children[0]!)
+    return { stage, menu, ints }
+  }
+  function texts(root: FakeContainer): string[] {
+    const out: string[] = []
+    const walk = (n: FakeContainer) => { if (n.text !== undefined) out.push(n.text); n.children.forEach(walk) }
+    walk(root)
+    return out
+  }
+
+  it('has a RECORDS button that opens the table and a BACK button that returns', () => {
+    const { menu, ints, stage } = build()
+    expect(texts(stage.children[0]!)).toContain('RECORDS')
+    expect(menu.isShowingRecords()).toBe(false)
+    ints[2]!.emit('pointerup')
+    expect(menu.isShowingRecords()).toBe(true)
+    ints[3]!.emit('pointerup')
+    expect(menu.isShowingRecords()).toBe(false)
+  })
+
+  it('shows the empty state with no saved scores or broken storage', () => {
+    vi.stubGlobal('localStorage', { getItem: () => '{broken', setItem: () => undefined })
+    const { menu, stage } = build()
+    menu.openRecords()
+    expect(texts(stage.children[0]!)).toContain('NO RECORDS YET')
+  })
+
+  it('shows saved scores', () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => JSON.stringify([{ initials: 'XYZ', score: 1234 }]),
+      setItem: () => undefined,
+    })
+    const { menu, stage } = build()
+    menu.openRecords()
+    expect(texts(stage.children[0]!).some((t) => t.includes('XYZ') && t.includes('1234'))).toBe(true)
+  })
+})

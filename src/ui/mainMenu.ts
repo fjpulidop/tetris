@@ -14,6 +14,7 @@ import { Container, Graphics, Text, TextStyle } from 'pixi.js'
 import type { Application, Filter, Ticker } from 'pixi.js'
 import { GlowFilter } from '@pixi/filter-glow'
 import { GameAction } from '../engine/types.js'
+import { formatRecords, loadScores } from '../storage/highScores.js'
 
 /** The display title shown on the main menu. */
 const GAME_TITLE = 'BLOCK DROP'
@@ -33,6 +34,13 @@ export class MainMenu {
   private playButton: Container
   private exitButton: Container
   private fallbackText: Text
+  private recordsButton: Container
+  private recordsPanel: Container
+  private recordsBackground: Graphics
+  private recordsTitle: Text
+  private recordsBody: Text
+  private recordsBackButton: Container
+  private recordsOpen = false
   private menuActionBuffer: GameAction[] = []
   private ticker: Ticker
   private _elapsed = 0
@@ -99,6 +107,32 @@ export class MainMenu {
     this.fallbackText.alpha = 0
     this.container.addChild(this.fallbackText)
 
+    // Records button + panel (added after Play/Exit so their child order is unchanged)
+    this.recordsButton = this.buildButton('RECORDS')
+    this.recordsButton.on('pointerup', () => this.openRecords())
+    this.container.addChild(this.recordsButton)
+
+    this.recordsPanel = new Container()
+    this.recordsPanel.visible = false
+    this.recordsBackground = new Graphics()
+    this.recordsPanel.addChild(this.recordsBackground)
+    this.recordsTitle = new Text({
+      text: 'RECORDS',
+      style: new TextStyle({ fontSize: 40, fontWeight: 'bold', fill: COLOR_TITLE, fontFamily: FONT_FAMILY }),
+    })
+    this.recordsTitle.anchor.set(0.5, 0)
+    this.recordsPanel.addChild(this.recordsTitle)
+    this.recordsBody = new Text({
+      text: '',
+      style: new TextStyle({ fontSize: 22, fill: 0xaaaaff, fontFamily: FONT_FAMILY, align: 'center' }),
+    })
+    this.recordsBody.anchor.set(0.5, 0)
+    this.recordsPanel.addChild(this.recordsBody)
+    this.recordsBackButton = this.buildButton('BACK')
+    this.recordsBackButton.on('pointerup', () => this.closeRecords())
+    this.recordsPanel.addChild(this.recordsBackButton)
+    this.container.addChild(this.recordsPanel)
+
     // Register ticker for pulsing title animation
     app.ticker.add(this.onTick)
 
@@ -144,6 +178,24 @@ export class MainMenu {
   // Public API
   // ---------------------------------------------------------------------------
 
+  /** Whether the records screen is currently shown over the menu. */
+  isShowingRecords(): boolean {
+    return this.recordsOpen
+  }
+
+  /** Show the records screen (reads the table fresh from storage). */
+  openRecords(): void {
+    this.recordsBody.text = formatRecords(loadScores())
+    this.recordsPanel.visible = true
+    this.recordsOpen = true
+  }
+
+  /** Hide the records screen and return to the menu. */
+  closeRecords(): void {
+    this.recordsPanel.visible = false
+    this.recordsOpen = false
+  }
+
   /**
    * Drain and return all queued actions accumulated since the last flush.
    * Called each tick by main.ts alongside keyboard.flush() and touchInput.flush().
@@ -182,11 +234,21 @@ export class MainMenu {
     }
 
     resizeButton(this.playButton, width / 2, height * 0.56)
-    resizeButton(this.exitButton, width / 2, height * 0.56 + 70)
+    resizeButton(this.recordsButton, width / 2, height * 0.56 + 70)
+    resizeButton(this.exitButton, width / 2, height * 0.56 + 140)
+    resizeButton(this.recordsBackButton, width / 2, height * 0.8)
+
+    this.recordsBackground.clear()
+    this.recordsBackground.rect(0, 0, width, height)
+    this.recordsBackground.fill({ color: 0x0d0d1a, alpha: 1 })
+    this.recordsTitle.x = width / 2
+    this.recordsTitle.y = height * 0.15
+    this.recordsBody.x = width / 2
+    this.recordsBody.y = height * 0.15 + 80
 
     // Position fallback message below buttons
     this.fallbackText.x = width / 2
-    this.fallbackText.y = height * 0.56 + 150
+    this.fallbackText.y = height * 0.56 + 220
   }
 
   /**
