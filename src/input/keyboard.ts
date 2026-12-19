@@ -65,11 +65,15 @@ export class KeyboardInput {
   private heldKeys: Set<string> = new Set()
   private dasStates: Map<string, DASState> = new Map()
 
+  /** While true (e.g. typing initials) key presses do not become game actions. */
+  private suspended = false
+
   private onKeyDown: (e: KeyboardEvent) => void
   private onKeyUp: (e: KeyboardEvent) => void
 
   constructor() {
     this.onKeyDown = (e: KeyboardEvent) => {
+      if (this.suspended) return
       const action = KEY_ACTION_MAP[e.code]
       if (action === undefined) return
 
@@ -125,6 +129,16 @@ export class KeyboardInput {
 
     window.addEventListener('keydown', this.onKeyDown)
     window.addEventListener('keyup', this.onKeyUp)
+  }
+
+  /** Suspend/resume turning key presses into actions. Suspending drops held state. */
+  setSuspended(suspended: boolean): void {
+    this.suspended = suspended
+    if (suspended) {
+      this.heldKeys.clear()
+      this.dasStates.clear()
+      this.buffer = []
+    }
   }
 
   /**
