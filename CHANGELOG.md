@@ -7,3 +7,4 @@ Every pull request adds a line under **Unreleased** saying what changed for play
 - CI checks lint, tests and the build on every pull request.
 - You can hold the falling piece with C or Shift; the held piece shows in the HUD above NEXT (once per piece).
 - The HUD shows a PIECES list counting how many I, O, T, S, Z, J and L pieces have appeared in the current game.
+- The game-over screen shows how many of each piece appeared and how many single, double, triple and quadruple line clears you made, next to total lines.

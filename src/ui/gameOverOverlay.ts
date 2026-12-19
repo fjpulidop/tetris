@@ -14,6 +14,31 @@
  */
 
 import { Container, Graphics, Text, TextStyle } from 'pixi.js'
+import type { PieceType } from '../engine/types.js'
+
+const PIECE_ORDER: PieceType[] = ['I', 'O', 'T', 'S', 'Z', 'J', 'L']
+
+/** Per-game summary shown below the score. */
+export interface GameSummary {
+  pieceCounts: Record<PieceType, number>
+  /** Line-clear plays by lines cleared at once (1-4). */
+  lineClears: Record<1 | 2 | 3 | 4, number>
+}
+
+/** Build the summary text lines (pieces row, plays row with total lines). */
+export function formatSummary(summary: GameSummary, lines: number): string[] {
+  const p = summary.pieceCounts
+  const c = summary.lineClears
+  return [
+    'PIECES',
+    PIECE_ORDER.slice(0, 4).map(t => `${t}:${p[t]}`).join('  '),
+    PIECE_ORDER.slice(4).map(t => `${t}:${p[t]}`).join('  '),
+    'PLAYS',
+    `Single:${c[1]}  Double:${c[2]}`,
+    `Triple:${c[3]}  Quad:${c[4]}`,
+    `Total lines: ${lines}`,
+  ]
+}
 
 const COLOR_TITLE = 0xffffff
 const COLOR_SCORE = 0xaaaaff
@@ -32,6 +57,7 @@ export class GameOverOverlay {
   private background: Graphics
   private titleText: Text
   private scoreText: Text
+  private summaryText: Text
   private returnButton: Container
   /** Whether panelRoot is currently attached to the stage. */
   private visible = false
@@ -66,6 +92,17 @@ export class GameOverOverlay {
     this.scoreText = new Text({ text: '', style: scoreStyle })
     this.scoreText.anchor.set(0.5, 0)
     this.panelRoot.addChild(this.scoreText)
+
+    // Summary (pieces by type, line-clear plays) — populated in show()
+    const summaryStyle = new TextStyle({
+      fontSize: 16,
+      fill: COLOR_SCORE,
+      fontFamily: FONT_FAMILY,
+      align: 'center',
+    })
+    this.summaryText = new Text({ text: '', style: summaryStyle })
+    this.summaryText.anchor.set(0.5, 0)
+    this.panelRoot.addChild(this.summaryText)
 
     // Return to Menu button
     this.returnButton = this.buildButton('RETURN TO MENU')
@@ -113,8 +150,9 @@ export class GameOverOverlay {
    * Idempotent: calling show() when already visible does not add panelRoot twice
    * but does update the score text each time.
    */
-  show(score: number, lines: number): void {
+  show(score: number, lines: number, summary?: GameSummary): void {
     this.scoreText.text = `Score: ${score}  Lines: ${lines}`
+    this.summaryText.text = summary ? formatSummary(summary, lines).join('\n') : ''
     if (!this.visible) {
       this.stage.addChild(this.panelRoot)
       this.visible = true
@@ -145,13 +183,28 @@ export class GameOverOverlay {
     this.background.rect(0, 0, w, h)
     this.background.fill({ color: COLOR_BACKGROUND, alpha: BACKGROUND_ALPHA })
 
-    // Position title
+    // Layout top-down so everything fits tall or short screens (mobile):
+    // title, score, summary (scaled to fit), button pinned near the bottom.
+    const margin = Math.max(8, h * 0.03)
+    const titleSize = Math.max(24, Math.min(48, Math.floor(h * 0.08), Math.floor(w / 9)))
+    this.titleText.style.fontSize = titleSize
     this.titleText.x = w / 2
-    this.titleText.y = h * 0.3
+    this.titleText.y = margin
 
-    // Position score text
+    const scoreSize = Math.max(14, Math.min(22, Math.floor(w / 18)))
+    this.scoreText.style.fontSize = scoreSize
     this.scoreText.x = w / 2
-    this.scoreText.y = h * 0.45
+    this.scoreText.y = margin + titleSize * 1.3
+
+    const buttonY = h - margin - buttonH / 2
+    const summaryTop = this.scoreText.y + scoreSize * 1.6
+    const summaryAvail = Math.max(40, buttonY - buttonH / 2 - margin - summaryTop)
+    // 7 lines at ~1.25 line height; shrink font to fit available height
+    const summarySize = Math.max(8, Math.min(18, Math.floor(summaryAvail / (7 * 1.25)), Math.floor(w / 24)))
+    this.summaryText.style.fontSize = summarySize
+    this.summaryText.style.lineHeight = summarySize * 1.25
+    this.summaryText.x = w / 2
+    this.summaryText.y = summaryTop
 
     // Redraw return button pill and reposition
     const bg = this.returnButton.children[0] as Graphics
@@ -160,6 +213,6 @@ export class GameOverOverlay {
     bg.fill({ color: COLOR_BUTTON_BG, alpha: 0.9 })
 
     this.returnButton.x = w / 2
-    this.returnButton.y = h * 0.6
+    this.returnButton.y = buttonY
   }
 }

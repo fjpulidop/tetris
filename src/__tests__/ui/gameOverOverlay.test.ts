@@ -289,3 +289,40 @@ describe('GameOverOverlay — "GAME OVER" title', () => {
     expect(titleText).toBeDefined()
   })
 })
+
+describe('GameOverOverlay — game summary', () => {
+  const summary = {
+    pieceCounts: { I: 3, O: 4, T: 5, S: 6, Z: 7, J: 8, L: 9 },
+    lineClears: { 1: 11, 2: 12, 3: 13, 4: 14 } as Record<1 | 2 | 3 | 4, number>,
+  }
+
+  it('C1/C2: shows all seven piece counts, four play counts and total lines', () => {
+    const stage = makeStage()
+    const overlay = new GameOverOverlay(stage as never)
+    overlay.show(100, 90, summary)
+    const all = collectTexts(stage.children[0]!).map(t => t.text).join('\n')
+    for (const [t, n] of Object.entries(summary.pieceCounts)) expect(all).toContain(`${t}:${n}`)
+    expect(all).toContain('Single:11')
+    expect(all).toContain('Double:12')
+    expect(all).toContain('Triple:13')
+    expect(all).toContain('Quad:14')
+    expect(all).toContain('Total lines: 90')
+  })
+
+  it('C5: summary sits between score and button on small and large screens', () => {
+    for (const [w, h] of [[320, 568], [1280, 720]]) {
+      const stage = makeStage()
+      const overlay = new GameOverOverlay(stage as never)
+      overlay.show(1, 1, summary)
+      overlay.resize(w!, h!)
+      const root = stage.children[0]!
+      const texts = collectTexts(root)
+      const score = texts.find(t => t.text?.startsWith('Score'))!
+      const sum = texts.find(t => t.text?.includes('PIECES'))!
+      const btn = collectInteractives(root)[0]!
+      expect(sum.y).toBeGreaterThan(score.y)
+      const size = (sum.style as { fontSize: number }).fontSize
+      expect(sum.y + size * 1.25 * 7).toBeLessThanOrEqual(btn.y - 26)
+    }
+  })
+})

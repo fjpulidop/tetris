@@ -41,6 +41,20 @@ export interface GameState {
   holdUsed: boolean
   /** Pieces that have become the active piece this game, per type. */
   pieceCounts: PieceCounts
+  /** Line-clear plays this game, by lines cleared at once (1-4). */
+  lineClears: LineClearCounts
+}
+
+/** Number of line-clear plays per size: 1 = single, 2 = double, 3 = triple, 4 = quadruple. */
+export type LineClearCounts = Record<1 | 2 | 3 | 4, number>
+
+function emptyLineClears(): LineClearCounts {
+  return { 1: 0, 2: 0, 3: 0, 4: 0 }
+}
+
+function bumpLineClear(counts: LineClearCounts, n: number): LineClearCounts {
+  const k = Math.min(4, Math.max(1, n)) as 1 | 2 | 3 | 4
+  return { ...counts, [k]: counts[k] + 1 }
 }
 
 /** Number of pieces spawned per type in the current game. */
@@ -149,6 +163,7 @@ export function createGameState(): GameState {
     holdPiece: null,
     holdUsed: false,
     pieceCounts: emptyPieceCounts(),
+    lineClears: emptyLineClears(),
   }
 }
 
@@ -250,6 +265,7 @@ export function updateGameState(
   let score = state.score
   let level = state.level
   let lines = state.lines
+  let lineClears = state.lineClears
   let pieceBag = state.pieceBag
   let nextPiece = state.nextPiece
 
@@ -307,6 +323,7 @@ export function updateGameState(
       const pointsGained = scoreForLines(clearedCount, level)
       score += pointsGained
       lines += clearedCount
+      lineClears = bumpLineClear(lineClears, clearedCount)
 
       events.push({ type: 'line-clear', payload: { count: clearedCount, rows: fullRows } })
 
@@ -338,6 +355,7 @@ export function updateGameState(
           score,
           level,
           lines,
+          lineClears,
           phase: 'gameover',
           gravityState: initialGravityState(),
           pieceBag,
@@ -355,6 +373,7 @@ export function updateGameState(
         score,
         level,
         lines,
+        lineClears,
         phase: 'playing',
         gravityState: initialGravityState(),
         pieceBag,
@@ -384,6 +403,7 @@ export function updateGameState(
       const pointsGained = scoreForLines(clearedCount, level)
       score += pointsGained
       lines += clearedCount
+      lineClears = bumpLineClear(lineClears, clearedCount)
 
       events.push({ type: 'line-clear', payload: { count: clearedCount, rows: fullRows } })
 
@@ -415,6 +435,7 @@ export function updateGameState(
           score,
           level,
           lines,
+          lineClears,
           phase: 'gameover',
           gravityState: initialGravityState(),
           pieceBag,
@@ -432,6 +453,7 @@ export function updateGameState(
         score,
         level,
         lines,
+        lineClears,
         phase: 'playing',
         gravityState: initialGravityState(),
         pieceBag,
@@ -452,6 +474,7 @@ export function updateGameState(
       score,
       level,
       lines,
+      lineClears,
       gravityState,
       pieceBag,
     },
