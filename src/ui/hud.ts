@@ -266,6 +266,11 @@ export class HUD {
   update(state: GameState): void {
     if (this.cellSize === 0) return
 
+    // Zen mode: no score on screen
+    const showScore = state.mode !== 'zen'
+    this.scoreLabel.visible = showScore
+    this.scoreValue.visible = showScore
+
     // Only update text that has changed
     if (state.score !== this.lastScore) {
       this.scoreValue.text = String(state.score)

@@ -60,7 +60,7 @@ export interface GameState {
   sprintDone: boolean
 }
 
-export type GameMode = 'normal' | 'sprint'
+export type GameMode = 'normal' | 'sprint' | 'zen'
 
 /** Lines to clear to finish a Sprint. */
 export const SPRINT_LINES = 40
@@ -220,7 +220,38 @@ export function updateGameState(
   dtMs: number
 ): { state: GameState; events: GameEvent[] } {
   const result = stepGameState(state, actions, dtMs)
-  return state.mode === 'sprint' ? applySprintRules(state, actions, dtMs, result) : result
+  if (state.mode === 'sprint') return applySprintRules(state, actions, dtMs, result)
+  if (state.mode === 'zen') return applyZenRules(state, result)
+  return result
+}
+
+/**
+ * Zen layer over the normal step: a top-out never ends the game. The board is
+ * emptied and play continues with the next piece.
+ */
+function applyZenRules(
+  before: GameState,
+  result: { state: GameState; events: GameEvent[] }
+): { state: GameState; events: GameEvent[] } {
+  if (before.phase !== 'playing' || result.state.phase !== 'gameover') return result
+  const s = result.state
+  const draw = drawFromBag(s.pieceBag)
+  const piece = spawnPiece(s.nextPiece)
+  return {
+    state: {
+      ...s,
+      board: emptyBoard(),
+      activePiece: piece,
+      nextPiece: draw.type,
+      pieceBag: draw.bag,
+      phase: 'playing',
+      gravityState: initialGravityState(),
+      holdUsed: false,
+      lastActionRotation: false,
+      pieceCounts: bumpCount(s.pieceCounts, piece.type),
+    },
+    events: result.events.filter((e) => e.type !== 'game-over'),
+  }
 }
 
 /** Actions that count as "the first move" for starting the Sprint stopwatch. */

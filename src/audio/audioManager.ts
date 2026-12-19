@@ -11,6 +11,7 @@
  */
 
 import { Howl, Howler } from 'howler'
+import { ZenMusic } from './zenMusic.js'
 import type { GameEvent, GameAction } from '../engine/types.js'
 import { GameAction as GA } from '../engine/types.js'
 
@@ -37,6 +38,9 @@ export class AudioManager {
   private _muted = false
   /** Howler instance ID for the active BGM playback; null when BGM is stopped. */
   private bgmSoundId: number | null = null
+  /** Zen mode plays a synthesised calm pad instead of the regular BGM. */
+  private zen = false
+  private zenMusic: ZenMusic | null = null
   /**
    * Per-tick flag set when HardDrop action is processed.
    * Consumed and cleared at the start of onEvents to suppress the
@@ -175,7 +179,28 @@ export class AudioManager {
    * - 'gameover' → stop (position reset; game-over SFX plays via onEvents)
    * - 'intro'    → stop (player navigated to title; start fresh next time)
    */
+  /** Choose the music for the next game: true = calm zen pad, false = regular BGM. */
+  setZen(on: boolean): void {
+    this.zen = on
+  }
+
+  private getZenMusic(): ZenMusic | null {
+    if (this.zenMusic === null) {
+      const ctx = Howler.ctx as AudioContext | null | undefined
+      const dest = (Howler as unknown as { masterGain?: AudioNode }).masterGain
+      if (!ctx || !dest) return null
+      this.zenMusic = new ZenMusic(ctx, dest)
+    }
+    return this.zenMusic
+  }
+
   onPhaseChange(phase: string): void {
+    if (this.zen) {
+      const zm = this.getZenMusic()
+      if (phase === 'playing') zm?.start()
+      else if (phase === 'paused' || phase === 'gameover' || phase === 'intro') zm?.stop()
+      if (phase !== 'intro') return
+    }
     const bgm = this.sounds.get(SoundId.BGM)
     if (!bgm) return
 
