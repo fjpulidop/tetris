@@ -14,6 +14,7 @@ import { PIECE_COLORS } from '../engine/pieces.js'
 const LABEL_COLOR = 0x8888cc
 const VALUE_COLOR = 0xffffff
 const PANEL_BACKGROUND = 0x12122a
+const COMBO_NOTICE_MS = 1200
 
 /** Width of the HUD panel in pixels (used for layout). */
 const HUD_PANEL_WIDTH = 120
@@ -53,6 +54,7 @@ export class HUD {
   private levelValue: Text
   private linesLabel: Text
   private linesValue: Text
+  private comboNotice: Text
   private holdLabel: Text
   private holdPreview: Graphics
   private nextLabel: Text
@@ -67,6 +69,8 @@ export class HUD {
   private lastScore = -1
   private lastLevel = -1
   private lastLines = -1
+  private lastCombo = 0
+  private comboTimeout: ReturnType<typeof setTimeout> | undefined
   private lastNextPiece = ''
   private lastHoldPiece: string | null = ''
   private lastCounts: Record<PieceType, number> | null = null
@@ -74,6 +78,7 @@ export class HUD {
   private nextBox: HudBox = { x: 0, y: 0, width: 0, height: 0 }
 
   private boardOffsetX = 0
+  private boardOffsetY = 0
   private cellSize = 0
 
   constructor(stage: Container) {
@@ -92,6 +97,12 @@ export class HUD {
     this.levelValue = new Text({ text: '1', style: valueStyle })
     this.linesLabel = new Text({ text: 'LINES', style: labelStyle })
     this.linesValue = new Text({ text: '0', style: valueStyle })
+    this.comboNotice = new Text({
+      text: '',
+      style: { fill: 0xffd166, fontSize: 14, fontFamily: 'monospace', fontWeight: 'bold' },
+    })
+    this.comboNotice.anchor.x = 1
+    this.comboNotice.visible = false
     this.holdLabel = new Text({ text: 'HOLD', style: labelStyle })
     this.holdPreview = new Graphics()
     this.nextLabel = new Text({ text: 'NEXT', style: labelStyle })
@@ -110,6 +121,7 @@ export class HUD {
       this.scoreLabel, this.scoreValue,
       this.levelLabel, this.levelValue,
       this.linesLabel, this.linesValue,
+      this.comboNotice,
       this.holdLabel,
       this.holdPreview,
       this.nextLabel,
@@ -130,9 +142,10 @@ export class HUD {
     this.container.addChild(this.muteButton)
   }
 
-  resize(cellSize: number, boardOffsetX: number): void {
+  resize(cellSize: number, boardOffsetX: number, boardOffsetY: number): void {
     this.cellSize = cellSize
     this.boardOffsetX = boardOffsetX
+    this.boardOffsetY = boardOffsetY
 
     this.layoutElements()
     // Force redraw of next piece preview on resize
@@ -148,6 +161,8 @@ export class HUD {
 
     this.container.x = hudX
     this.container.y = hudY
+    this.comboNotice.x = this.boardOffsetX - hudX - 8
+    this.comboNotice.y = this.boardOffsetY - hudY + this.cellSize
 
     // Draw panel background
     let y = 12
@@ -274,6 +289,21 @@ export class HUD {
   /** Text of the seven piece-count rows in I,O,T,S,Z,J,L order (for tests). */
   getCountTexts(): string[] {
     return COUNT_ORDER.map((t) => this.countRows[t].text)
+  }
+
+  updateCombo(combo: number): void {
+    if (combo === this.lastCombo) return
+    this.lastCombo = combo
+    clearTimeout(this.comboTimeout)
+    this.comboTimeout = undefined
+    this.comboNotice.visible = combo >= 2
+    if (combo >= 2) {
+      this.comboNotice.text = `COMBO x${combo}`
+      this.comboTimeout = setTimeout(() => {
+        this.comboNotice.visible = false
+        this.comboTimeout = undefined
+      }, COMBO_NOTICE_MS)
+    }
   }
 
   setVisible(visible: boolean): void {
