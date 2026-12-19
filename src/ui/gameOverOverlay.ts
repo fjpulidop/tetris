@@ -29,6 +29,7 @@ import {
 import type { PieceType } from '../engine/types.js'
 
 const SUMMARY_LINES = 7
+const MAX_RECORD_LINES = 5
 const PIECE_ORDER: PieceType[] = ['I', 'O', 'T', 'S', 'Z', 'J', 'L']
 
 /** Per-game summary shown below the score. */
@@ -355,7 +356,8 @@ export class GameOverOverlay {
     const contentTop = this.scoreText.y + scoreSize * 1.6
     const contentAvail = Math.max(60, buttonY - buttonH / 2 - margin - contentTop)
     const LH = 1.25
-    const recordLines = Math.max(1, String(this.recordsText.text).split('\n').length)
+    // Reserve the table's max height up front so show()/confirm never need a re-layout.
+    const recordLines = MAX_RECORD_LINES
     const summaryLines = SUMMARY_LINES
     // Share the room between records and summary proportionally to line counts.
     const fs = Math.max(8, Math.min(18, Math.floor(contentAvail / ((recordLines + summaryLines + 1) * LH)), Math.floor(w / 24)))

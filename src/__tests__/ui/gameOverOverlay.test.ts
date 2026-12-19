@@ -290,6 +290,36 @@ describe('GameOverOverlay — "GAME OVER" title', () => {
   })
 })
 
+describe('GameOverOverlay — summary vs records layout', () => {
+  it('C5: resize before show (as main.ts does) with a full table: summary starts below all records and above the button', () => {
+    const data = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => { data.set(k, v) },
+    })
+    data.set('blockdrop.highScores.v1', JSON.stringify([9e6, 8e6, 7e6, 6e6, 5e6].map(score => ({ initials: 'AAA', score }))))
+    for (const [w, h] of [[320, 568], [1280, 720]]) {
+      const stage = makeStage()
+      const overlay = new GameOverOverlay(stage as never)
+      overlay.resize(w!, h!)
+      overlay.show(1, 1, {
+        pieceCounts: { I: 1, O: 1, T: 1, S: 1, Z: 1, J: 1, L: 1 },
+        lineClears: { 1: 1, 2: 1, 3: 1, 4: 1 },
+      })
+      const root = stage.children[0]!
+      const texts = collectTexts(root)
+      const rec = texts.find(t => t.text?.includes('1. AAA'))!
+      const sum = texts.find(t => t.text?.includes('PIECES'))!
+      const btn = collectInteractives(root)[0]!
+      const recFs = (rec.style as { fontSize: number }).fontSize
+      const sumFs = (sum.style as { fontSize: number }).fontSize
+      expect(rec.text!.split('\n')).toHaveLength(5)
+      expect(sum.y).toBeGreaterThanOrEqual(rec.y + recFs * 1.25 * 5)
+      expect(sum.y + sumFs * 1.25 * 7).toBeLessThanOrEqual(btn.y - 26)
+    }
+  })
+})
+
 describe('GameOverOverlay — game summary', () => {
   const summary = {
     pieceCounts: { I: 3, O: 4, T: 5, S: 6, Z: 7, J: 8, L: 9 },
