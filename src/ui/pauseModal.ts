@@ -2,10 +2,11 @@
  * Pause overlay modal.
  *
  * Renders a centered panel with a dark semi-transparent background,
- * a "PAUSED" title, and two interactive options:
+ * a "PAUSED" title, and four interactive options:
  *   0 — RESUME
- *   1 — RESTART
- *   2 — RETURN TO TITLE SCREEN
+ *   1 — SCREEN SHAKE: ON/OFF
+ *   2 — RESTART
+ *   3 — RETURN TO TITLE SCREEN
  *
  * Lifecycle:
  *   - Construction does NOT add anything to the stage (hidden by default).
@@ -18,7 +19,12 @@
 
 import { Container, Graphics, Text, TextStyle } from 'pixi.js'
 
-const OPTION_LABELS = ['RESUME', 'RESTART', 'RETURN TO TITLE SCREEN'] as const
+const OPTION_LABELS = ['RESUME', 'SCREEN SHAKE', 'RESTART', 'RETURN TO TITLE SCREEN'] as const
+
+/** Index of the screen-shake toggle option. */
+export const SHAKE_OPTION_INDEX = 1
+/** Number of options in the menu. */
+export const PAUSE_OPTION_COUNT = OPTION_LABELS.length
 
 const COLOR_SELECTED = 0xf0f000
 const COLOR_UNSELECTED = 0x888888
@@ -36,7 +42,7 @@ const SELECTED_PREFIX = '▶ '
 const UNSELECTED_PREFIX = '  '
 
 export class PauseModal {
-  /** Called when the user confirms an option. Index 0 = Resume, 1 = Restart, 2 = Return to Title Screen. */
+  /** Called when the user confirms an option. 0 = Resume, 1 = Screen shake toggle, 2 = Restart, 3 = Return to Title Screen. */
   onSelect: (index: number) => void = () => undefined
 
   private stage: Container
@@ -46,6 +52,8 @@ export class PauseModal {
   private optionTexts: Text[]
   /** Index of the currently highlighted option. */
   private selectedIndex = 0
+  /** Current screen-shake setting shown in the toggle option. */
+  private shakeEnabled = true
   /** Whether panelRoot is currently attached to the stage. */
   private visible = false
 
@@ -73,11 +81,10 @@ export class PauseModal {
     const opt0 = this.buildOptionText(0)
     const opt1 = this.buildOptionText(1)
     const opt2 = this.buildOptionText(2)
+    const opt3 = this.buildOptionText(3)
 
-    this.optionTexts = [opt0, opt1, opt2]
-    this.panelRoot.addChild(opt0)
-    this.panelRoot.addChild(opt1)
-    this.panelRoot.addChild(opt2)
+    this.optionTexts = [opt0, opt1, opt2, opt3]
+    for (const o of this.optionTexts) this.panelRoot.addChild(o)
 
     // Apply initial selection styling
     this.applySelectionStyles()
@@ -114,6 +121,17 @@ export class PauseModal {
     }
   }
 
+  /** Set the ON/OFF state shown by the screen-shake option. */
+  setShakeEnabled(enabled: boolean): void {
+    this.shakeEnabled = enabled
+    this.applySelectionStyles()
+  }
+
+  /** Current screen-shake state shown by the menu. */
+  isShakeEnabled(): boolean {
+    return this.shakeEnabled
+  }
+
   /** Set which option is currently highlighted. */
   setSelection(index: number): void {
     this.selectedIndex = index
@@ -143,7 +161,7 @@ export class PauseModal {
     this.titleText.y = Math.floor(h * 0.35)
 
     // Stack options below the title with generous spacing
-    const optionSpacing = 52
+    const optionSpacing = 48
     const optionsTop = Math.floor(h * 0.52)
 
     for (let i = 0; i < this.optionTexts.length; i++) {
@@ -165,7 +183,7 @@ export class PauseModal {
       fontWeight: 'bold',
     })
 
-    const label = OPTION_LABELS[index]!
+    const label = this.labelFor(index)
     const t = new Text({ text: SELECTED_PREFIX + label, style })
 
     // Make the text interactive
@@ -180,6 +198,11 @@ export class PauseModal {
     return t
   }
 
+  private labelFor(index: number): string {
+    const base = OPTION_LABELS[index]!
+    return index === SHAKE_OPTION_INDEX ? `${base}: ${this.shakeEnabled ? 'ON' : 'OFF'}` : base
+  }
+
   /**
    * Re-render option text strings and styles to reflect the current selectedIndex.
    * Updates both the text prefix (▶ / spaces) and the fill colour.
@@ -187,7 +210,7 @@ export class PauseModal {
   private applySelectionStyles(): void {
     for (let i = 0; i < this.optionTexts.length; i++) {
       const t = this.optionTexts[i]!
-      const label = OPTION_LABELS[i]!
+      const label = this.labelFor(i)
       const isSelected = i === this.selectedIndex
 
       t.text = (isSelected ? SELECTED_PREFIX : UNSELECTED_PREFIX) + label

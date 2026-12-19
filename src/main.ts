@@ -33,7 +33,9 @@ import { TouchInput } from './input/touch.js'
 import { HUD } from './ui/hud.js'
 import { MainMenu } from './ui/mainMenu.js'
 import { GameOverOverlay } from './ui/gameOverOverlay.js'
-import { PauseModal } from './ui/pauseModal.js'
+import { PauseModal, PAUSE_OPTION_COUNT } from './ui/pauseModal.js'
+import { ScreenShake } from './renderer/screenShake.js'
+import { loadShakeEnabled, saveShakeEnabled } from './storage/settings.js'
 import { SprintResultOverlay } from './ui/sprintResult.js'
 import { loadBestTime, submitSprintTime } from './storage/sprintTime.js'
 import { GameAction } from './engine/types.js'
@@ -85,6 +87,8 @@ async function main(): Promise<void> {
   hud.setVisible(false)
   const pauseModal = new PauseModal(modalContainer)
   const audioManager = new AudioManager()
+  const screenShake = new ScreenShake(app.stage, loadShakeEnabled())
+  pauseModal.setShakeEnabled(screenShake.enabled)
 
   // Wire mute toggle: HUD button → AudioManager → HUD label sync
   hud.setOnMuteToggle((muted: boolean) => {
@@ -98,13 +102,7 @@ async function main(): Promise<void> {
 
   // Wire pause modal selection callback
   pauseModal.onSelect = (index: number) => {
-    if (index === 0) {
-      resumeFromPause()
-    } else if (index === 1) {
-      restartGame()
-    } else {
-      navigateToTitle()
-    }
+    activatePauseOption(index)
   }
 
   // Initialize engine state
@@ -223,6 +221,22 @@ async function main(): Promise<void> {
   // Pause keyboard listener
   // ---------------------------------------------------------------------------
 
+  /** Run the pause option at `index` (0 resume, 1 shake toggle, 2 restart, 3 title). */
+  function activatePauseOption(index: number): void {
+    if (index === 0) {
+      resumeFromPause()
+    } else if (index === 1) {
+      const next = !screenShake.enabled
+      screenShake.setEnabled(next)
+      saveShakeEnabled(next)
+      pauseModal.setShakeEnabled(next)
+    } else if (index === 2) {
+      restartGame()
+    } else {
+      navigateToTitle()
+    }
+  }
+
   /**
    * Attach a keyboard listener that intercepts ArrowUp/Down (navigate options)
    * and Enter (confirm selection) while the pause modal is visible.
@@ -231,7 +245,7 @@ async function main(): Promise<void> {
    * exactly once when the pause modal is dismissed.
    */
   function attachPauseKeyListener(): () => void {
-    const OPTION_COUNT = 3
+    const OPTION_COUNT = PAUSE_OPTION_COUNT
 
     const handler = (e: KeyboardEvent): void => {
       if (e.code === 'ArrowUp') {
@@ -244,13 +258,7 @@ async function main(): Promise<void> {
         pauseModal.setSelection(pauseSelectedIndex)
       } else if (e.code === 'Enter') {
         e.preventDefault()
-        if (pauseSelectedIndex === 0) {
-          resumeFromPause()
-        } else if (pauseSelectedIndex === 1) {
-          restartGame()
-        } else {
-          navigateToTitle()
-        }
+        activatePauseOption(pauseSelectedIndex)
       }
     }
 
@@ -450,6 +458,7 @@ async function main(): Promise<void> {
       // Pass events to effects renderer and audio layer
       if (result.events.length > 0) {
         effectsRenderer.onEvents(result.events)
+        screenShake.onEvents(result.events)
         audioManager.onEvents(result.events)
       }
 
@@ -511,6 +520,7 @@ async function main(): Promise<void> {
 
     // Advance effect animations (every render frame)
     effectsRenderer.tick(delta)
+    screenShake.tick(delta)
 
     requestAnimationFrame(loop)
   }

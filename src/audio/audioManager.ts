@@ -13,6 +13,7 @@
 import { Howl, Howler } from 'howler'
 import type { GameEvent, GameAction } from '../engine/types.js'
 import { GameAction as GA } from '../engine/types.js'
+import { playTetrisSound } from './tetrisSound.js'
 
 // Internal sound identifiers — not exported (implementation detail).
 // const enum values are inlined at compile time; the string literals
@@ -27,7 +28,6 @@ const enum SoundId {
   LineClear1 = 'lineClear1',
   LineClear2 = 'lineClear2',
   LineClear3 = 'lineClear3',
-  LineClear4 = 'lineClear4',
   LevelUp    = 'levelUp',
   GameOver   = 'gameOver',
 }
@@ -64,7 +64,6 @@ export class AudioManager {
       [SoundId.LineClear1, 'line-clear-1'],
       [SoundId.LineClear2, 'line-clear-2'],
       [SoundId.LineClear3, 'line-clear-3'],
-      [SoundId.LineClear4, 'line-clear-4'],
       [SoundId.LevelUp,    'level-up'],
       [SoundId.GameOver,   'game-over'],
     ]
@@ -144,8 +143,8 @@ export class AudioManager {
           } else if (count === 3) {
             this.playSound(SoundId.LineClear3)
           } else {
-            // count >= 4 (Tetris)
-            this.playSound(SoundId.LineClear4)
+            // count >= 4 (Tetris): own synthesised sound (the file is empty)
+            this.playTetris()
           }
           break
         }
@@ -244,6 +243,19 @@ export class AudioManager {
       howl.play()
     } catch (err) {
       console.warn(`AudioManager: play() failed for ${id}`, err)
+    }
+  }
+
+  /** Play the synthesised Tetris sound through Howler's master gain (honours mute). */
+  private playTetris(): void {
+    try {
+      const ctx = Howler.ctx
+      const dest = Howler.masterGain
+      if (!ctx || !dest) return
+      if (ctx.state === 'suspended') void ctx.resume()
+      playTetrisSound(ctx, dest)
+    } catch (err) {
+      console.warn('AudioManager: Tetris sound failed', err)
     }
   }
 
