@@ -27,6 +27,8 @@ function playingState(board: Board = emptyBoard(), activePiece = I_PIECE): GameS
     pieceBag: ['T'],
     holdPiece: null,
     holdUsed: false,
+    pieceCounts: { I: 0, O: 0, T: 0, S: 0, Z: 0, J: 0, L: 0 },
+    lineClears: { 1: 0, 2: 0, 3: 0, 4: 0 },
   }
 }
 
