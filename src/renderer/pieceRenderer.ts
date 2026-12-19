@@ -34,21 +34,20 @@ export class PieceRenderer {
     this.container = new Container()
     stage.addChild(this.container)
 
-    // 4 cells for active piece
-    this.pieceCells = []
-    for (let i = 0; i < 4; i++) {
-      const g = new Graphics()
-      this.container.addChild(g)
-      this.pieceCells.push(g)
-    }
-
-    // 4 cells for ghost piece
+    // Add the ghost first so the active piece stays on top of shared cells.
     this.ghostCells = []
     for (let i = 0; i < 4; i++) {
       const g = new Graphics()
       g.alpha = GHOST_ALPHA
       this.container.addChild(g)
       this.ghostCells.push(g)
+    }
+
+    this.pieceCells = []
+    for (let i = 0; i < 4; i++) {
+      const g = new Graphics()
+      this.container.addChild(g)
+      this.pieceCells.push(g)
     }
   }
 
@@ -78,7 +77,6 @@ export class PieceRenderer {
     // Compute ghost position
     const ghostPiece = this.computeGhost(state.board, piece)
 
-    // Draw ghost first (behind active piece)
     const ghostCells = getCells(ghostPiece)
     const activeCells = getCells(piece)
 
