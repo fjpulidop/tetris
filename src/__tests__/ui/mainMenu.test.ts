@@ -373,3 +373,63 @@ describe('MainMenu — RECORDS', () => {
     expect(texts(stage.children[0]!).some((t) => t.includes('XYZ') && t.includes('1234'))).toBe(true)
   })
 })
+
+
+describe('MainMenu — Sprint', () => {
+  function build() {
+    const stage = makeStage()
+    const menu = new MainMenu(stage as never, makeApp() as never)
+    return { stage, menu }
+  }
+  function buttonByLabel(root: FakeContainer, label: string): FakeContainer {
+    const found = collectInteractives(root).find((b) => b.children.some((c) => c.text === label))
+    if (!found) throw new Error('no button ' + label)
+    return found
+  }
+
+  it('C1: SPRINT button sits right below PLAY, above RECORDS and EXIT', () => {
+    const { stage } = build()
+    const root = stage.children[0]!
+    const play = buttonByLabel(root, 'PLAY')
+    const sprint = buttonByLabel(root, 'SPRINT')
+    const records = buttonByLabel(root, 'RECORDS')
+    const exit = buttonByLabel(root, 'EXIT')
+    expect(sprint.y).toBeGreaterThan(play.y)
+    expect(sprint.y).toBeLessThan(records.y)
+    expect(sprint.y).toBeLessThan(exit.y)
+    expect(sprint.eventMode).toBe('static')
+    expect(sprint.cursor).toBe('pointer')
+  })
+
+  it('C1: PLAY still starts a normal game; SPRINT starts a sprint', () => {
+    const { stage, menu } = build()
+    const root = stage.children[0]!
+    buttonByLabel(root, 'PLAY').emit('pointerup')
+    expect(menu.flushActions()).toEqual([GameAction.Start])
+    expect(menu.takeSprintRequest()).toBe(false)
+    buttonByLabel(root, 'SPRINT').emit('pointerup')
+    expect(menu.flushActions()).toEqual([GameAction.Start])
+    expect(menu.takeSprintRequest()).toBe(true)
+    expect(menu.takeSprintRequest()).toBe(false)
+  })
+
+  it('C6: shows --:--.-- with no record and the formatted best when stored', () => {
+    const store: Record<string, string> = {}
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => (k in store ? store[k]! : null),
+      setItem: (k: string, v: string) => { store[k] = v },
+    })
+    const empty = build()
+    const all = (root: FakeContainer): string[] => {
+      const out: string[] = []
+      const walk = (n: FakeContainer) => { if (n.text !== undefined) out.push(n.text); n.children.forEach(walk) }
+      walk(root)
+      return out
+    }
+    expect(all(empty.stage.children[0]!).some((t) => t.includes('--:--.--'))).toBe(true)
+    store['blockdrop.sprintBest.v1'] = '83456'
+    const filled = build()
+    expect(all(filled.stage.children[0]!).some((t) => t.includes('01:23.45'))).toBe(true)
+    vi.unstubAllGlobals()
+  })
+})

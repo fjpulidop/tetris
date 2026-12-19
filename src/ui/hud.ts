@@ -8,6 +8,8 @@ import { Container, Graphics, Text, TextStyle } from 'pixi.js'
 import type { GameState } from '../engine/gameState.js'
 import { PIECE_SHAPES } from '../engine/pieces.js'
 import type { PieceType } from '../engine/types.js'
+import { SPRINT_LINES } from '../engine/gameState.js'
+import { formatTime } from '../storage/sprintTime.js'
 import { CELL_COLORS } from '../renderer/boardRenderer.js'
 import { PIECE_COLORS } from '../engine/pieces.js'
 
@@ -60,6 +62,8 @@ export class HUD {
   private countLabel: Text
   private countRows: Record<PieceType, Text>
   private muteButton: Text
+  private timerText: Text
+  private lastTimer = ''
   private _onMuteToggle: ((muted: boolean) => void) | null = null
   private _muted = false
 
@@ -67,6 +71,7 @@ export class HUD {
   private lastScore = -1
   private lastLevel = -1
   private lastLines = -1
+  private lastMode = ''
   private lastNextPiece = ''
   private lastHoldPiece: string | null = ''
   private lastCounts: Record<PieceType, number> | null = null
@@ -128,6 +133,10 @@ export class HUD {
       this._onMuteToggle?.(this._muted)
     })
     this.container.addChild(this.muteButton)
+
+    this.timerText = new Text({ text: formatTime(0), style: valueStyle })
+    this.timerText.visible = false
+    this.container.addChild(this.timerText)
   }
 
   resize(cellSize: number, boardOffsetX: number): void {
@@ -216,6 +225,8 @@ export class HUD {
     }
     this.muteButton.x = pad
     this.muteButton.y = y
+    this.timerText.x = pad
+    this.timerText.y = y + 26
   }
 
   update(state: GameState): void {
@@ -232,9 +243,20 @@ export class HUD {
       this.lastLevel = state.level
     }
 
-    if (state.lines !== this.lastLines) {
-      this.linesValue.text = String(state.lines)
+    if (state.lines !== this.lastLines || state.mode !== this.lastMode) {
+      this.lastMode = state.mode
+      this.linesValue.text =
+        state.mode === 'sprint' ? `${Math.min(state.lines, SPRINT_LINES)}/${SPRINT_LINES}` : String(state.lines)
       this.lastLines = state.lines
+    }
+
+    this.timerText.visible = state.mode === 'sprint'
+    if (state.mode === 'sprint') {
+      const t = formatTime(state.elapsedMs)
+      if (t !== this.lastTimer) {
+        this.timerText.text = t
+        this.lastTimer = t
+      }
     }
 
     if (state.nextPiece !== this.lastNextPiece) {
