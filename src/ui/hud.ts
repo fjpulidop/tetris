@@ -17,6 +17,8 @@ const LABEL_COLOR = 0x8888cc
 const VALUE_COLOR = 0xffffff
 const PANEL_BACKGROUND = 0x12122a
 const COMBO_NOTICE_MS = 1200
+/** T-SPIN / B2B notices stay visible this long (ms) after the latest activation. */
+export const PLAY_NOTICE_MS = 2000
 
 /** Width of the HUD panel in pixels (used for layout). */
 const HUD_PANEL_WIDTH = 120
@@ -57,6 +59,10 @@ export class HUD {
   private linesLabel: Text
   private linesValue: Text
   private comboNotice: Text
+  private tSpinNotice: Text
+  private b2bNotice: Text
+  private tSpinTimeout: ReturnType<typeof setTimeout> | undefined
+  private b2bTimeout: ReturnType<typeof setTimeout> | undefined
   private holdLabel: Text
   private holdPreview: Graphics
   private nextLabel: Text
@@ -108,6 +114,13 @@ export class HUD {
     })
     this.comboNotice.anchor.x = 1
     this.comboNotice.visible = false
+    const playNoticeStyle = { fill: 0xffd166, fontSize: 14, fontFamily: 'monospace', fontWeight: 'bold' } as const
+    this.tSpinNotice = new Text({ text: 'T-SPIN', style: playNoticeStyle })
+    this.tSpinNotice.anchor.x = 1
+    this.tSpinNotice.visible = false
+    this.b2bNotice = new Text({ text: 'B2B', style: playNoticeStyle })
+    this.b2bNotice.anchor.x = 1
+    this.b2bNotice.visible = false
     this.holdLabel = new Text({ text: 'HOLD', style: labelStyle })
     this.holdPreview = new Graphics()
     this.nextLabel = new Text({ text: 'NEXT', style: labelStyle })
@@ -127,6 +140,8 @@ export class HUD {
       this.levelLabel, this.levelValue,
       this.linesLabel, this.linesValue,
       this.comboNotice,
+      this.tSpinNotice,
+      this.b2bNotice,
       this.holdLabel,
       this.holdPreview,
       this.nextLabel,
@@ -172,6 +187,10 @@ export class HUD {
     this.container.y = hudY
     this.comboNotice.x = this.boardOffsetX - hudX - 8
     this.comboNotice.y = this.boardOffsetY - hudY + this.cellSize
+    for (const [i, notice] of [this.tSpinNotice, this.b2bNotice].entries()) {
+      notice.x = this.comboNotice.x
+      notice.y = this.comboNotice.y + (i + 1) * this.cellSize
+    }
 
     // Draw panel background
     let y = 12
@@ -325,6 +344,35 @@ export class HUD {
         this.comboNotice.visible = false
         this.comboTimeout = undefined
       }, COMBO_NOTICE_MS)
+    }
+  }
+
+  /** Show the T-SPIN notice beside the board; re-triggering restarts its timer. */
+  showTSpin(): void {
+    clearTimeout(this.tSpinTimeout)
+    this.tSpinNotice.visible = true
+    this.tSpinTimeout = setTimeout(() => {
+      this.tSpinNotice.visible = false
+      this.tSpinTimeout = undefined
+    }, PLAY_NOTICE_MS)
+  }
+
+  /** Show the B2B notice beside the board; re-triggering restarts its timer. */
+  showBackToBack(): void {
+    clearTimeout(this.b2bTimeout)
+    this.b2bNotice.visible = true
+    this.b2bTimeout = setTimeout(() => {
+      this.b2bNotice.visible = false
+      this.b2bTimeout = undefined
+    }, PLAY_NOTICE_MS)
+  }
+
+  /** Show the notices a batch of engine events calls for. */
+  showPlayNotices(events: readonly { type: string; payload?: unknown }[]): void {
+    for (const e of events) {
+      const p = e.payload as { tSpin?: boolean; backToBack?: boolean } | undefined
+      if (e.type === 'piece-lock' && p?.tSpin) this.showTSpin()
+      if (e.type === 'line-clear' && p?.backToBack) this.showBackToBack()
     }
   }
 

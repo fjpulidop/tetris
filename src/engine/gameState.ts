@@ -16,6 +16,7 @@ import { tryRotate, getCells } from './rotation.js'
 import type { GravityState } from './gravity.js'
 import { applyGravity, initialGravityState, resetLockTimer } from './gravity.js'
 import { detectFullRows, clearRows } from './lineClear.js'
+import { isTSpin } from './tSpin.js'
 
 // Re-export ActivePiece for consumers
 export type { ActivePiece }
@@ -33,6 +34,10 @@ export interface GameState {
   lines: number
   /** Consecutive locked pieces that cleared at least one line. */
   combo: number
+  /** True when the last line clear was a "difficult" one (Tetris or T-Spin with lines): a B2B chain is open. */
+  backToBack: boolean
+  /** True while the last successful action on the falling piece was a rotation (T-Spin precondition). */
+  lastActionRotation: boolean
   phase: 'intro' | 'playing' | 'paused' | 'gameover'
   gravityState: GravityState
   /** 7-bag randomizer queue. Stored in state for purity (no module-level vars). */
@@ -149,10 +154,13 @@ function lockPieceOntoBoard(board: Board, piece: ActivePiece): Board {
  * Score points for cleared lines (per Guideline scoring):
  * 1 line = 100 × level, 2 = 300 × level, 3 = 500 × level, 4 = 800 × level
  */
-function scoreForLines(count: number, level: number): number {
-  const multipliers = [0, 100, 300, 500, 800]
+function scoreForLines(count: number, level: number, tSpin = false): number {
+  const multipliers = tSpin ? [400, 800, 1200, 1600] : [0, 100, 300, 500, 800]
   return (multipliers[count] ?? 0) * level
 }
+
+/** Back-to-Back multiplier applied to a difficult clear that follows another one. */
+export const BACK_TO_BACK_MULTIPLIER = 1.5
 
 /**
  * Create the initial game state. Spawns the first active piece immediately.
@@ -173,6 +181,8 @@ export function createGameState(mode: GameMode = 'normal'): GameState {
     level: 1,
     lines: 0,
     combo: 0,
+    backToBack: false,
+    lastActionRotation: false,
     phase: 'intro',
     gravityState: initialGravityState(),
     pieceBag: bag2,
@@ -324,6 +334,7 @@ function stepGameState(
       holdPiece: current,
       holdUsed: true,
       gravityState: initialGravityState(),
+      lastActionRotation: false,
       // Only a fresh piece (taken from NEXT) counts; swapping the held piece back does not.
       pieceCounts: state.holdPiece === null ? bumpCount(state.pieceCounts, incoming) : state.pieceCounts,
     }
@@ -338,18 +349,21 @@ function stepGameState(
   let piece = state.activePiece
   let gravityState = state.gravityState
   const softDrop = actions.includes(GameAction.SoftDrop)
+  let lastRotation = state.lastActionRotation
 
   // --- Process rotation actions ---
   if (actions.includes(GameAction.RotateCW)) {
     const rotated = tryRotate(board, piece, 'CW')
     if (rotated !== null) {
       piece = rotated
+      lastRotation = true
       gravityState = resetLockTimer(gravityState)
     }
   } else if (actions.includes(GameAction.RotateCCW)) {
     const rotated = tryRotate(board, piece, 'CCW')
     if (rotated !== null) {
       piece = rotated
+      lastRotation = true
       gravityState = resetLockTimer(gravityState)
     }
   }
@@ -359,6 +373,7 @@ function stepGameState(
     const movedLeft: ActivePiece = { ...piece, col: piece.col - 1 }
     if (!isCollision(board, getCells(movedLeft))) {
       piece = movedLeft
+      lastRotation = false
       gravityState = resetLockTimer(gravityState)
     }
   }
@@ -366,6 +381,7 @@ function stepGameState(
     const movedRight: ActivePiece = { ...piece, col: piece.col + 1 }
     if (!isCollision(board, getCells(movedRight))) {
       piece = movedRight
+      lastRotation = false
       gravityState = resetLockTimer(gravityState)
     }
   }
@@ -377,41 +393,61 @@ function stepGameState(
     while (!isCollision(board, getCells({ ...piece, row: dropRow + 1 }))) {
       dropRow++
     }
+    if (dropRow !== piece.row) lastRotation = false
     piece = { ...piece, row: dropRow }
   } else {
     const gravity = applyGravity(gravityState, board, piece, dtMs, state.level, softDrop)
+    if (gravity.piece.row !== piece.row) lastRotation = false
     if (!gravity.locked) {
       return {
-        state: { ...state, activePiece: gravity.piece, gravityState: gravity.gravityState },
+        state: {
+          ...state,
+          activePiece: gravity.piece,
+          gravityState: gravity.gravityState,
+          lastActionRotation: lastRotation,
+        },
         events,
       }
     }
     piece = gravity.piece
   }
 
-  return lockPieceAndAdvance(state, piece, events)
+  return lockPieceAndAdvance(state, piece, events, lastRotation)
 }
 
 function lockPieceAndAdvance(
   state: GameState,
   piece: ActivePiece,
-  events: GameEvent[]
+  events: GameEvent[],
+  lastRotation: boolean
 ): { state: GameState; events: GameEvent[] } {
+  // T-Spin is judged against the board BEFORE the piece is locked and rows cleared.
+  const tSpin = lastRotation && isTSpin(state.board, piece)
   let board = lockPieceOntoBoard(state.board, piece)
-  events.push({ type: 'piece-lock' })
+  events.push({ type: 'piece-lock', payload: { tSpin } })
 
   const fullRows = detectFullRows(board)
   const clearedCount = fullRows.length
   let { score, lines, level, lineClears } = state
   let combo = 0
+  let backToBack = state.backToBack
+
+  if (clearedCount === 0 && tSpin) {
+    score += scoreForLines(0, level, true)
+  }
 
   if (clearedCount > 0) {
     board = clearRows(board, fullRows)
     combo = state.combo + 1
-    score += scoreForLines(clearedCount, level) + 50 * (combo - 1) * level
+    const difficult = tSpin || clearedCount === 4
+    let lineScore = scoreForLines(clearedCount, level, tSpin)
+    const b2bBonus = difficult && state.backToBack
+    if (b2bBonus) lineScore = Math.floor(lineScore * BACK_TO_BACK_MULTIPLIER)
+    backToBack = difficult
+    score += lineScore + 50 * (combo - 1) * level
     lines += clearedCount
     lineClears = bumpLineClear(lineClears, clearedCount)
-    events.push({ type: 'line-clear', payload: { count: clearedCount, rows: fullRows } })
+    events.push({ type: 'line-clear', payload: { count: clearedCount, rows: fullRows, tSpin, backToBack: b2bBonus } })
 
     const newLevel = Math.floor(lines / 10) + 1
     if (newLevel > level) {
@@ -430,6 +466,8 @@ function lockPieceAndAdvance(
     level,
     lines,
     combo,
+    backToBack,
+    lastActionRotation: false,
     lineClears,
     gravityState: initialGravityState(),
     pieceBag: draw.bag,
