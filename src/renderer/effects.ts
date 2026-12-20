@@ -28,7 +28,7 @@ const LOCK_PULSE_MS = 220
 const LOCK_SPARKS_PER_CELL = 3
 
 /** Total particle pool size: 4 rows x 66 sparks + lock dust + buffer. */
-const PARTICLE_POOL_SIZE = 360
+const PARTICLE_POOL_SIZE = 520
 
 /** Neon colours cycled across cleared rows. */
 const CLEAR_COLORS = [SW.cyan, SW.magenta, SW.violet, SW.sunTop] as const
@@ -45,16 +45,20 @@ export interface LineClearProfile {
 }
 
 /** Effect strength for a clear of `count` lines. Monotonic in count. */
-export function lineClearProfile(count: number): LineClearProfile {
+export function lineClearProfile(count: number, streak = 0): LineClearProfile {
   const n = Math.max(1, Math.min(4, Math.round(count)))
+  const k = Math.max(0, Math.min(MAX_STREAK, Math.floor(streak)))
   return {
-    particlesPerRow: 30 + (n - 1) * 12,
-    rings: n,
-    beamMs: 260 + (n - 1) * 80,
-    washAlpha: n >= 4 ? 0.55 : n === 3 ? 0.25 : 0,
-    intensity: 0.6 + (n - 1) * 0.13,
+    particlesPerRow: 30 + (n - 1) * 12 + k * 6,
+    rings: n + Math.min(2, k),
+    beamMs: 260 + (n - 1) * 80 + k * 20,
+    washAlpha: Math.min(0.7, (n >= 4 ? 0.55 : n === 3 ? 0.25 : 0) + (k > 0 ? 0.06 * k : 0)),
+    intensity: 0.6 + (n - 1) * 0.13 + k * 0.05,
   }
 }
+
+/** Streak steps beyond which the effect stops growing. */
+export const MAX_STREAK = 5
 
 /** Neon colour for a piece type (never white). */
 export function lockColor(type: PieceType): number {
@@ -130,8 +134,12 @@ export class EffectsRenderer {
   onEvents(events: GameEvent[]): void {
     for (const event of events) {
       if (event.type === 'line-clear') {
-        const p = event.payload as { rows?: number[]; count?: number } | undefined
-        if (p && Array.isArray(p.rows)) this.triggerLineClear(p.rows, p.count ?? p.rows.length)
+        const p = event.payload as { rows?: number[]; count?: number; combo?: number } | undefined
+        if (p && Array.isArray(p.rows)) {
+          // Engine combo: 1 = isolated clear, 2+ = consecutive placements with clears.
+          const streak = Math.max(0, (p.combo ?? 1) - 1)
+          this.triggerLineClear(p.rows, p.count ?? p.rows.length, streak)
+        }
       } else if (event.type === 'piece-lock') {
         if (event.lock) this.triggerLock(event.lock.pieceType, event.lock.cells)
       }
@@ -147,9 +155,9 @@ export class EffectsRenderer {
     this.fx.push({ g, life: ms, maxLife: ms, kind, baseAlpha, grow, delay })
   }
 
-  private triggerLineClear(rows: number[], count: number): void {
+  private triggerLineClear(rows: number[], count: number, streak = 0): void {
     if (this.cellSize === 0) return
-    const profile = lineClearProfile(count)
+    const profile = lineClearProfile(count, streak)
     const s = this.cellSize
     const width = BOARD_COLS * s
 

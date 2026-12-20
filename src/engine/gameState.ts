@@ -464,7 +464,7 @@ function lockPieceAndAdvance(
     score += lineScore + 50 * (combo - 1) * level
     lines += clearedCount
     lineClears = bumpLineClear(lineClears, clearedCount)
-    events.push({ type: 'line-clear', payload: { count: clearedCount, rows: fullRows, tSpin, backToBack: b2bBonus } })
+    events.push({ type: 'line-clear', payload: { count: clearedCount, rows: fullRows, tSpin, backToBack: b2bBonus, combo } })
 
     const newLevel = Math.floor(lines / 10) + 1
     if (newLevel > level) {
