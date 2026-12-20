@@ -46,6 +46,7 @@ import { GameAction } from './engine/types.js'
 
 // Audio
 import { AudioManager } from './audio/audioManager.js'
+import { Haptics } from './audio/haptics.js'
 
 /** Fixed logic update rate (60 Hz). */
 const LOGIC_TICK_MS = 1000 / 60
@@ -92,6 +93,7 @@ async function main(): Promise<void> {
   hud.setVisible(false)
   const pauseModal = new PauseModal(modalContainer)
   const audioManager = new AudioManager()
+  const haptics = new Haptics()
 
   // Wire mute toggle: HUD button → AudioManager → HUD label sync
   hud.setOnMuteToggle((muted: boolean) => {
@@ -476,6 +478,7 @@ async function main(): Promise<void> {
       if (result.events.length > 0) {
         effectsRenderer.onEvents(result.events)
         audioManager.onEvents(result.events)
+        haptics.onEvents(result.events)
       }
 
       accumulator -= LOGIC_TICK_MS
