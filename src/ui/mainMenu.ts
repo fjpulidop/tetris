@@ -16,15 +16,16 @@ import { GlowFilter } from '@pixi/filter-glow'
 import { GameAction } from '../engine/types.js'
 import { formatRecords, loadScores } from '../storage/highScores.js'
 import { formatTime, loadBestTime } from '../storage/sprintTime.js'
+import { SW, FONT_FAMILY as SW_FONT } from '../theme/synthwave.js'
 
 /** The display title shown on the main menu. */
 const GAME_TITLE = 'BLOCK DROP'
 
-const COLOR_TITLE = 0xffffff
-const COLOR_BUTTON_BG = 0x1a1a3a
-const COLOR_BUTTON_TEXT = 0xffffff
-const COLOR_FALLBACK = 0x888888
-const FONT_FAMILY = 'monospace'
+const COLOR_TITLE = SW.cyan
+const COLOR_BUTTON_BG = SW.panel
+const COLOR_BUTTON_TEXT = SW.text
+const COLOR_FALLBACK = SW.textDim
+const FONT_FAMILY = SW_FONT
 
 export class MainMenu {
   /** Called when the Exit button is tapped/clicked. Default is a no-op. */
@@ -79,7 +80,7 @@ export class MainMenu {
     // Apply glow filter to title — wrapped in try/catch for Canvas 2D fallback
     try {
       this.titleText.filters = [
-        new GlowFilter({ distance: 16, outerStrength: 2, color: 0xffffff }) as unknown as Filter,
+        new GlowFilter({ distance: 16, outerStrength: 2, color: SW.magenta }) as unknown as Filter,
       ]
     } catch (e) {
       // GlowFilter requires WebGL — continue without glow on Canvas 2D renderer
@@ -128,7 +129,7 @@ export class MainMenu {
     this.recordsPanel.addChild(this.recordsTitle)
     this.recordsBody = new Text({
       text: '',
-      style: new TextStyle({ fontSize: 22, fill: 0xaaaaff, fontFamily: FONT_FAMILY, align: 'center' }),
+      style: new TextStyle({ fontSize: 22, fill: SW.textDim, fontFamily: FONT_FAMILY, align: 'center' }),
     })
     this.recordsBody.anchor.set(0.5, 0)
     this.recordsPanel.addChild(this.recordsBody)
@@ -145,7 +146,7 @@ export class MainMenu {
 
     this.bestText = new Text({
       text: '',
-      style: new TextStyle({ fontSize: 16, fill: 0xaaaaff, fontFamily: FONT_FAMILY }),
+      style: new TextStyle({ fontSize: 16, fill: SW.textDim, fontFamily: FONT_FAMILY }),
     })
     this.bestText.anchor.set(0.5)
     this.container.addChild(this.bestText)
@@ -259,8 +260,10 @@ export class MainMenu {
       const txt = btn.children[1] as Text
 
       bg.clear()
+      bg.roundRect(-buttonW / 2 - 2, -buttonH / 2 - 2, buttonW + 4, buttonH + 4, 10)
+      bg.fill({ color: SW.magenta, alpha: 0.9 })
       bg.roundRect(-buttonW / 2, -buttonH / 2, buttonW, buttonH, 8)
-      bg.fill({ color: COLOR_BUTTON_BG, alpha: 0.9 })
+      bg.fill({ color: COLOR_BUTTON_BG, alpha: 0.95 })
 
       // Update font size to match viewport
       ;(txt.style as TextStyle).fontSize = fontSize
@@ -279,7 +282,7 @@ export class MainMenu {
 
     this.recordsBackground.clear()
     this.recordsBackground.rect(0, 0, width, height)
-    this.recordsBackground.fill({ color: 0x0d0d1a, alpha: 1 })
+    this.recordsBackground.fill({ color: SW.panelDark, alpha: 1 })
     this.recordsTitle.x = width / 2
     this.recordsTitle.y = height * 0.15
     this.recordsBody.x = width / 2

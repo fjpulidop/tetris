@@ -33,4 +33,6 @@ export type GameEventType = 'line-clear' | 'piece-lock' | 'level-up' | 'game-ove
 export interface GameEvent {
   type: GameEventType
   payload?: unknown
+  /** piece-lock only: what locked and where (for visual effects). */
+  lock?: { pieceType: PieceType; cells: readonly [number, number][] }
 }

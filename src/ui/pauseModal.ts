@@ -17,16 +17,17 @@
  */
 
 import { Container, Graphics, Text, TextStyle } from 'pixi.js'
+import { SW, FONT_FAMILY as SW_FONT } from '../theme/synthwave.js'
 
 const OPTION_LABELS = ['RESUME', 'RESTART', 'RETURN TO TITLE SCREEN'] as const
 
-const COLOR_SELECTED = 0xf0f000
-const COLOR_UNSELECTED = 0x888888
-const COLOR_TITLE = 0xffffff
-const COLOR_BACKGROUND = 0x0d0d1a
+const COLOR_SELECTED = SW.cyan
+const COLOR_UNSELECTED = SW.textDim
+const COLOR_TITLE = SW.magenta
+const COLOR_BACKGROUND = SW.panelDark
 const BACKGROUND_ALPHA = 0.88
 
-const FONT_FAMILY = 'monospace'
+const FONT_FAMILY = SW_FONT
 
 /** Prefix rendered before the currently selected option. */
 const SELECTED_PREFIX = '▶ '

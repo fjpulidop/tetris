@@ -27,6 +27,7 @@ import {
   saveScores,
 } from '../storage/highScores.js'
 import type { PieceType } from '../engine/types.js'
+import { SW, FONT_FAMILY as SW_FONT } from '../theme/synthwave.js'
 
 const SUMMARY_LINES = 7
 const MAX_RECORD_LINES = 5
@@ -54,14 +55,14 @@ export function formatSummary(summary: GameSummary, lines: number): string[] {
   ]
 }
 
-const COLOR_TITLE = 0xffffff
-const COLOR_SCORE = 0xaaaaff
-const COLOR_BUTTON_TEXT = 0xffffff
-const COLOR_BUTTON_BG = 0x1a1a3a
-const COLOR_BACKGROUND = 0x0d0d1a
+const COLOR_TITLE = SW.magenta
+const COLOR_SCORE = SW.cyan
+const COLOR_BUTTON_TEXT = SW.text
+const COLOR_BUTTON_BG = SW.panel
+const COLOR_BACKGROUND = SW.panelDark
 const BACKGROUND_ALPHA = 0.88
-const COLOR_ACCENT = 0xffdd55
-const FONT_FAMILY = 'monospace'
+const COLOR_ACCENT = SW.accent
+const FONT_FAMILY = SW_FONT
 const EMPTY_SLOT = ' '
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
@@ -384,8 +385,10 @@ export class GameOverOverlay {
     const drawSmall = (btn: Container, bw: number, bh: number, x: number, y: number) => {
       const g = btn.children[0] as Graphics
       g.clear()
+      g.roundRect(-bw / 2 - 2, -bh / 2 - 2, bw + 4, bh + 4, 10)
+      g.fill({ color: SW.magenta, alpha: 0.9 })
       g.roundRect(-bw / 2, -bh / 2, bw, bh, 8)
-      g.fill({ color: COLOR_BUTTON_BG, alpha: 0.9 })
+      g.fill({ color: COLOR_BUTTON_BG, alpha: 0.95 })
       btn.x = x
       btn.y = y
     }
@@ -400,8 +403,10 @@ export class GameOverOverlay {
     // Redraw return button pill and reposition
     const bg = this.returnButton.children[0] as Graphics
     bg.clear()
+    bg.roundRect(-buttonW / 2 - 2, -buttonH / 2 - 2, buttonW + 4, buttonH + 4, 10)
+    bg.fill({ color: SW.magenta, alpha: 0.9 })
     bg.roundRect(-buttonW / 2, -buttonH / 2, buttonW, buttonH, 8)
-    bg.fill({ color: COLOR_BUTTON_BG, alpha: 0.9 })
+    bg.fill({ color: COLOR_BUTTON_BG, alpha: 0.95 })
 
     this.returnButton.x = w / 2
     this.returnButton.y = buttonY
