@@ -36,7 +36,10 @@ import type { Layout } from './layout/layout.js'
 
 // UI
 import { HUD } from './ui/hud.js'
-import { addLines } from './storage/dailyChallenge.js'
+import { addLines, loadDaily } from './storage/dailyChallenge.js'
+import { chosenVariantColor, loadSettings, type Settings } from './storage/settings.js'
+import { SettingsPanel } from './ui/settingsPanel.js'
+import { FadeManager, TransitionGuard } from './ui/transition.js'
 import { MainMenu } from './ui/mainMenu.js'
 import { GameOverOverlay } from './ui/gameOverOverlay.js'
 import { PauseModal } from './ui/pauseModal.js'
@@ -95,6 +98,19 @@ async function main(): Promise<void> {
   const pauseModal = new PauseModal(modalContainer)
   const audioManager = new AudioManager()
   const haptics = new Haptics()
+  const fades = new FadeManager()
+  const transitionGuard = new TransitionGuard()
+
+  // Settings: variant, reduced effects, separate music / sfx volumes (persisted)
+  const settingsPanel = new SettingsPanel()
+  function applySettings(s: Settings): void {
+    audioManager.setVolumes(s.musicVolume, s.sfxVolume)
+    effectsRenderer.setReduced(s.reduceEffects)
+    effectsRenderer.setAccent(chosenVariantColor(s, loadDaily().variants))
+    mainMenu?.refreshDaily()
+  }
+  settingsPanel.onChange = applySettings
+  settingsPanel.onClose = () => keyboard.setSuspended(false)
 
   // Wire mute toggle: HUD button → AudioManager → HUD label sync
   hud.setOnMuteToggle((muted: boolean) => {
@@ -180,7 +196,9 @@ async function main(): Promise<void> {
   // Main menu — rendered on top of everything; destroyed on first Start action
   let mainMenu: MainMenu | null = new MainMenu(mainMenuContainer, app)
   mainMenu.onExit = handleExit
+  mainMenu.onOpenSettings = openSettings
   removeIntroKeyListener = attachIntroKeyListener()
+  applySettings(loadSettings())
 
   const gameOverOverlay = new GameOverOverlay(modalContainer)
   gameOverOverlay.onReturnToMenu = () => navigateToTitle()
@@ -394,6 +412,8 @@ async function main(): Promise<void> {
 
     mainMenu = new MainMenu(mainMenuContainer, app)
     mainMenu.onExit = handleExit
+    mainMenu.onOpenSettings = openSettings
+    fades.fadeIn(mainMenuContainer)
     mainMenu.resize(window.innerWidth, window.innerHeight)
     removeIntroKeyListener = attachIntroKeyListener()
 
@@ -405,6 +425,11 @@ async function main(): Promise<void> {
    * 1. Attempt window.close() (may be blocked by browser).
    * 2. After 50ms, if the window is still open, show the fallback message.
    */
+  function openSettings(): void {
+    keyboard.setSuspended(true)
+    settingsPanel.show(loadDaily().variants)
+  }
+
   function handleExit(): void {
     window.close()
     setTimeout(() => {
@@ -427,11 +452,11 @@ async function main(): Promise<void> {
     // Drain accumulated time in fixed logic steps
     while (accumulator >= LOGIC_TICK_MS) {
       // Collect all actions from this tick
-      let bufferedActions = [
+      let bufferedActions = transitionGuard.filter([
         ...keyboard.flush(),
         ...touchInput.flush(),
         ...(mainMenu?.flushActions() ?? []),
-      ]
+      ], now)
       // Records screen open over the menu: nothing may start the game
       const sprintRequested = mainMenu?.takeSprintRequest() ?? false
       if (mainMenu?.isShowingRecords() === true) bufferedActions = []
@@ -448,7 +473,10 @@ async function main(): Promise<void> {
       ]
 
       // Deduplicate: combine buffered + held, remove duplicates
-      const allActions = deduplicateActions([...bufferedActions, ...heldActions])
+      const allActions = transitionGuard.filter(
+        deduplicateActions([...bufferedActions, ...heldActions]),
+        now,
+      )
 
       // Notify audio layer of player actions (before engine processes them)
       for (const action of allActions) {
@@ -473,6 +501,8 @@ async function main(): Promise<void> {
           removeIntroKeyListener = null
         }
         hud.setVisible(true)
+        fades.fadeIn(uiContainer)
+        transitionGuard.begin(now)
       }
 
       // Pass events to effects renderer and audio layer
@@ -490,6 +520,8 @@ async function main(): Promise<void> {
     const justPaused = prevPhase !== 'paused' && currentPhase === 'paused'
     const justResumed = prevPhase === 'paused' && currentPhase !== 'paused'
 
+    if (justPaused || justResumed) transitionGuard.begin(now)
+
     if (justPaused) {
       audioManager.onPhaseChange('paused')
       touchInput.releaseAll()
@@ -498,6 +530,7 @@ async function main(): Promise<void> {
       applyPauseBlur()
       pauseModal.setStats({ playedMs: state.playedMs, pieces: lockedPieceCount(state) })
       pauseModal.show(pauseSelectedIndex)
+      fades.fadeIn(modalContainer)
       // Attach key listener; guard against double-attach
       if (removePauseKeyListener === null) {
         removePauseKeyListener = attachPauseKeyListener()
@@ -518,7 +551,11 @@ async function main(): Promise<void> {
 
     const justGameOver = prevPhase !== 'gameover' && currentPhase === 'gameover'
 
-    if (justGameOver) addLines(state.lines)
+    if (justGameOver) {
+      addLines(state.lines)
+      transitionGuard.begin(now)
+      fades.fadeIn(modalContainer)
+    }
 
     if (justGameOver && state.mode === 'sprint') {
       // Sprint: never touches the score table; a time is saved only on completion
@@ -546,6 +583,7 @@ async function main(): Promise<void> {
 
     // Advance effect animations (every render frame)
     effectsRenderer.tick(delta)
+    fades.tick(delta)
 
     requestAnimationFrame(loop)
   }

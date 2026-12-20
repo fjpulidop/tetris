@@ -98,6 +98,12 @@ export class AudioManager {
     }
   }
 
+  /** Separate volumes (0..1) for the soundtrack and the sound effects. */
+  setVolumes(music: number, sfx: number): void {
+    this.synth.setMusicVolume(music)
+    this.synth.setSfxVolume(sfx)
+  }
+
   mute(on: boolean): void {
     this._muted = on
     this.synth.setMuted(on)

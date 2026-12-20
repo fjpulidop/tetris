@@ -57,6 +57,17 @@ export function lineClearProfile(count: number, streak = 0): LineClearProfile {
   }
 }
 
+/** Gentler profile for "reduce effects": fewer particles/rings, no full-board wash. */
+export function reduceProfile(p: LineClearProfile): LineClearProfile {
+  return {
+    particlesPerRow: Math.ceil(p.particlesPerRow / 4),
+    rings: Math.min(1, p.rings),
+    beamMs: Math.min(p.beamMs, 200),
+    washAlpha: 0,
+    intensity: p.intensity * 0.7,
+  }
+}
+
 /** Streak steps beyond which the effect stops growing. */
 export const MAX_STREAK = 5
 
@@ -90,6 +101,8 @@ export class EffectsRenderer {
   private particlePool: Particle[]
   private fx: Fx[] = []
 
+  private reduced = false
+  private accent: number | null = null
   private cellSize = 0
   private offsetX = 0
   private offsetY = 0
@@ -118,6 +131,13 @@ export class EffectsRenderer {
     this.container.x = offsetX
     this.container.y = offsetY
   }
+
+  /** Reduce effects: fewer particles, no full-board flash, no lock dust. */
+  setReduced(on: boolean): void { this.reduced = on }
+  isReduced(): boolean { return this.reduced }
+
+  /** Chosen variant colour used for the first beam colour (null = default theme). */
+  setAccent(color: number | null): void { this.accent = color }
 
   /** Number of active animated effects (beams, rings, washes, pulses). For tests. */
   get activeFxCount(): number {
@@ -157,12 +177,13 @@ export class EffectsRenderer {
 
   private triggerLineClear(rows: number[], count: number, streak = 0): void {
     if (this.cellSize === 0) return
-    const profile = lineClearProfile(count, streak)
+    const base = lineClearProfile(count, streak)
+    const profile = this.reduced ? reduceProfile(base) : base
     const s = this.cellSize
     const width = BOARD_COLS * s
 
     rows.forEach((row, i) => {
-      const color = CLEAR_COLORS[i % CLEAR_COLORS.length]!
+      const color = i % CLEAR_COLORS.length === 0 && this.accent !== null ? this.accent : CLEAR_COLORS[i % CLEAR_COLORS.length]!
       const cy = (row + 0.5) * s
 
       // Beam: bright core + wide neon band, pivoted at the row centre.
@@ -231,7 +252,7 @@ export class EffectsRenderer {
       this.addFx('pulse', g, LOCK_PULSE_MS, 1.7, 0.9)
 
       // Dust sparks from the landing edge (cells with nothing of the piece below).
-      if (!occupied.has(`${row + 1},${col}`)) {
+      if (!this.reduced && !occupied.has(`${row + 1},${col}`)) {
         let activated = 0
         for (const p of this.particlePool) {
           if (activated >= LOCK_SPARKS_PER_CELL) break

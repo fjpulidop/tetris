@@ -55,6 +55,10 @@ const ARP = [12, 16, 19, 24, 19, 16, 12, 7]
 export class Synth {
   private ctx: Ctx | null = null
   private master: GainNode | null = null
+  private musicBus: GainNode | null = null
+  private sfxBus: GainNode | null = null
+  private musicVol = 1
+  private sfxVol = 1
   private level = 1
   private timer: ReturnType<typeof setInterval> | null = null
   private nextTime = 0
@@ -71,6 +75,12 @@ export class Synth {
       this.ctx = c
       this.master = c.createGain()
       this.master.connect(c.destination)
+      this.musicBus = c.createGain()
+      this.musicBus.gain.value = this.musicVol
+      this.musicBus.connect(this.master)
+      this.sfxBus = c.createGain()
+      this.sfxBus.gain.value = this.sfxVol
+      this.sfxBus.connect(this.master)
     } catch {
       this.ctx = null
     }
@@ -82,6 +92,20 @@ export class Synth {
     if (c && this.master) this.master.gain.value = on ? 0 : 1
   }
 
+  /** Music and sound effects have separate volumes (0..1). */
+  setMusicVolume(v: number): void {
+    this.musicVol = Math.min(1, Math.max(0, v))
+    if (this.musicBus) this.musicBus.gain.value = this.musicVol
+  }
+
+  setSfxVolume(v: number): void {
+    this.sfxVol = Math.min(1, Math.max(0, v))
+    if (this.sfxBus) this.sfxBus.gain.value = this.sfxVol
+  }
+
+  getMusicVolume(): number { return this.musicVol }
+  getSfxVolume(): number { return this.sfxVol }
+
   setLevel(level: number): void { this.level = level }
   getLevel(): number { return this.level }
   isMusicRunning(): boolean { return this.running }
@@ -92,7 +116,7 @@ export class Synth {
     try {
       void c.resume?.()
       const t0 = c.currentTime
-      for (const tone of sfxTones(name)) this.tone(tone.f, t0 + tone.t, tone.d, tone.type, tone.g, tone.slideTo)
+      for (const tone of sfxTones(name)) this.tone(tone.f, t0 + tone.t, tone.d, tone.type, tone.g, tone.slideTo, this.sfxBus)
     } catch { /* silent degradation */ }
   }
 
@@ -136,19 +160,20 @@ export class Synth {
         const eighth = 60 / bpm / 2
         const i = this.step % 8
         const t = this.nextTime
-        this.tone(hz(-12 + (BASS[i] ?? 0)), t, eighth * 0.9, 'sawtooth', 0.1)
-        if (layers >= 1 && i % 2 === 1) this.tone(hz(40), t, 0.03, 'square', 0.03)
-        if (layers >= 2 && i % 4 === 2) this.tone(hz(7 + (BASS[i] ?? 0)), t, eighth * 1.6, 'triangle', 0.07)
-        if (layers >= 3) this.tone(hz(ARP[i] ?? 12), t, eighth * 0.8, 'square', 0.04)
+        this.tone(hz(-12 + (BASS[i] ?? 0)), t, eighth * 0.9, 'sawtooth', 0.1, undefined, this.musicBus)
+        if (layers >= 1 && i % 2 === 1) this.tone(hz(40), t, 0.03, 'square', 0.03, undefined, this.musicBus)
+        if (layers >= 2 && i % 4 === 2) this.tone(hz(7 + (BASS[i] ?? 0)), t, eighth * 1.6, 'triangle', 0.07, undefined, this.musicBus)
+        if (layers >= 3) this.tone(hz(ARP[i] ?? 12), t, eighth * 0.8, 'square', 0.04, undefined, this.musicBus)
         this.nextTime += eighth
         this.step++
       }
     } catch { /* silent degradation */ }
   }
 
-  private tone(f: number, t: number, d: number, type: OscillatorType, g: number, slideTo?: number): void {
+  private tone(f: number, t: number, d: number, type: OscillatorType, g: number, slideTo?: number, bus: GainNode | null = this.master): void {
     const c = this.ctx
     if (!c || !this.master) return
+    const out = bus ?? this.master
     const o = c.createOscillator()
     const gain = c.createGain()
     o.type = type
@@ -157,7 +182,7 @@ export class Synth {
     gain.gain.setValueAtTime(g, t)
     gain.gain.linearRampToValueAtTime(0.0001, t + d)
     o.connect(gain)
-    gain.connect(this.master)
+    gain.connect(out)
     o.start(t)
     o.stop(t + d + 0.02)
   }
