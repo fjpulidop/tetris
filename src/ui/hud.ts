@@ -11,6 +11,7 @@ import type { PieceType } from '../engine/types.js'
 import { SPRINT_LINES } from '../engine/gameState.js'
 import { formatTime } from '../storage/sprintTime.js'
 import { CELL_COLORS } from '../renderer/boardRenderer.js'
+import { drawBeveledCell } from '../renderer/cellStyle.js'
 import { PIECE_COLORS } from '../engine/pieces.js'
 import { SW, FONT_FAMILY as SW_FONT } from '../theme/synthwave.js'
 
@@ -523,8 +524,7 @@ export class HUD {
     for (const [dr, dc] of shape) {
       const x = dc * previewCellSize
       const y = dr * previewCellSize
-      target.roundRect(x, y, previewCellSize - 1, previewCellSize - 1, 2)
-      target.fill({ color, alpha: 1 })
+      drawBeveledCell(target, x, y, previewCellSize - 1, color)
     }
   }
 }

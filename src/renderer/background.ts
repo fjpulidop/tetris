@@ -26,6 +26,11 @@ export function gridLinePositions(timeMs: number): number[] {
   return out
 }
 
+/** Slow horizontal drift (px at width `w`) of the sky/sun/vanishing point: background-only parallax. */
+export function backgroundSway(timeMs: number, w: number): number {
+  return Math.sin(timeMs / 4000) * w * 0.06
+}
+
 export class BackgroundRenderer {
   private container = new Container()
   private g = new Graphics()
@@ -59,6 +64,7 @@ export class BackgroundRenderer {
     g.clear()
     if (w === 0 || h === 0) return
     const horizon = Math.floor(h * 0.62)
+    const sway = backgroundSway(this.timeMs, w)
 
     // Sky gradient as bands
     const bands = 24
@@ -71,7 +77,7 @@ export class BackgroundRenderer {
 
     // Sun with stripe cut-outs
     const sunR = Math.min(w, h) * 0.22
-    const sunX = w / 2
+    const sunX = w / 2 + sway
     const sunY = horizon - sunR * 0.25
     const slices = 14
     for (let i = 0; i < slices; i++) {
@@ -109,8 +115,8 @@ export class BackgroundRenderer {
     // Vertical perspective lines converging to the vanishing point
     const cols = 24
     for (let i = -cols; i <= cols; i++) {
-      g.moveTo(w / 2 + i * 6, horizon)
-      g.lineTo(w / 2 + i * (w / cols) * 1.1, h)
+      g.moveTo(w / 2 + sway + i * 6, horizon)
+      g.lineTo(w / 2 + sway * 0.4 + i * (w / cols) * 1.1, h)
     }
     g.stroke({ width: 1.5, color: SW.cyan, alpha: 0.45 })
   }

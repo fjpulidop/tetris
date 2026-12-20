@@ -35,4 +35,26 @@ export function drawBeveledCell(g: Graphics, x: number, y: number, size: number,
   g.fill({ color: shadeColor(color, -0.5), alpha: 1 })
   g.poly([r, y, r, b, r - bevel, b - bevel, r - bevel, y + bevel])
   g.fill({ color: shadeColor(color, -0.35), alpha: 1 })
+  drawGlass(g, x, y, size, bevel, color)
+}
+
+/**
+ * Glass layer over a beveled face: a translucent diagonal sheen on the upper
+ * half, a luminous rim in the piece color and a dark outer keyline so
+ * neighbouring cells of the same color keep a visible boundary.
+ */
+function drawGlass(g: Graphics, x: number, y: number, size: number, bevel: number, color: number): void {
+  const inner = size - bevel * 2
+  // Sheen: diagonal band across the inner face (re-uses the lit edge color)
+  g.poly([x + bevel, y + bevel, x + bevel + inner * 0.8, y + bevel, x + bevel, y + bevel + inner * 0.8])
+  g.fill({ color: shadeColor(color, 0.55), alpha: 0.35 })
+  // Dark keyline around the cell
+  g.rect(x, y, size, size)
+  g.stroke({ width: 1, color: shadeColor(color, -0.8), alpha: 0.9, alignment: 1 })
+  // Luminous rim just inside the keyline
+  g.rect(x + 1.5, y + 1.5, size - 3, size - 3)
+  g.stroke({ width: 1, color: shadeColor(color, 0.7), alpha: 0.85 })
+  // Specular glint
+  g.circle(x + bevel + 1.5, y + bevel + 1.5, Math.max(1, size * 0.06))
+  g.fill({ color: shadeColor(color, 0.55), alpha: 0.9 })
 }
