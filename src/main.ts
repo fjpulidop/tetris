@@ -17,7 +17,6 @@ import type { Filter } from 'pixi.js'
 // Engine
 import { createGameState, updateGameState, lockedPieceCount } from './engine/gameState.js'
 import { freshGame, tickGame } from './engine/restart.js'
-import { BOARD_COLS, BOARD_ROWS } from './engine/board.js'
 
 // Renderer
 import { createPixiApp } from './renderer/app.js'
@@ -31,9 +30,16 @@ import { attachPostProcess } from './renderer/postProcess.js'
 // Input
 import { KeyboardInput } from './input/keyboard.js'
 import { TouchInput } from './input/touch.js'
+import { GestureRecognizer, attachGestures } from './input/gestures.js'
+import { computeLayout, pointInRect, MOBILE_BREAKPOINT_PX } from './layout/layout.js'
+import type { Layout } from './layout/layout.js'
 
 // UI
 import { HUD } from './ui/hud.js'
+import { addLines, loadDaily } from './storage/dailyChallenge.js'
+import { chosenVariantColor, loadSettings, type Settings } from './storage/settings.js'
+import { SettingsPanel } from './ui/settingsPanel.js'
+import { FadeManager, TransitionGuard } from './ui/transition.js'
 import { MainMenu } from './ui/mainMenu.js'
 import { GameOverOverlay } from './ui/gameOverOverlay.js'
 import { PauseModal } from './ui/pauseModal.js'
@@ -44,12 +50,10 @@ import { GameAction } from './engine/types.js'
 
 // Audio
 import { AudioManager } from './audio/audioManager.js'
+import { Haptics } from './audio/haptics.js'
 
 /** Fixed logic update rate (60 Hz). */
 const LOGIC_TICK_MS = 1000 / 60
-
-/** Mobile breakpoint — show touch controls below this width. */
-const MOBILE_BREAKPOINT_PX = 768
 
 async function main(): Promise<void> {
   // --- Setup ---
@@ -93,6 +97,20 @@ async function main(): Promise<void> {
   hud.setVisible(false)
   const pauseModal = new PauseModal(modalContainer)
   const audioManager = new AudioManager()
+  const haptics = new Haptics()
+  const fades = new FadeManager()
+  const transitionGuard = new TransitionGuard()
+
+  // Settings: variant, reduced effects, separate music / sfx volumes (persisted)
+  const settingsPanel = new SettingsPanel()
+  function applySettings(s: Settings): void {
+    audioManager.setVolumes(s.musicVolume, s.sfxVolume)
+    effectsRenderer.setReduced(s.reduceEffects)
+    effectsRenderer.setAccent(chosenVariantColor(s, loadDaily().variants))
+    mainMenu?.refreshDaily()
+  }
+  settingsPanel.onChange = applySettings
+  settingsPanel.onClose = () => keyboard.setSuspended(false)
 
   // Wire mute toggle: HUD button → AudioManager → HUD label sync
   hud.setOnMuteToggle((muted: boolean) => {
@@ -102,7 +120,7 @@ async function main(): Promise<void> {
   hud.setMuted(audioManager.isMuted())
 
   const keyboard = new KeyboardInput()
-  const touchInput = new TouchInput(touchContainer, 30)
+  const touchInput = new TouchInput(touchContainer, computeLayout(window.innerWidth, window.innerHeight).controls ?? undefined)
 
   // Wire pause modal selection callback
   pauseModal.onSelect = (index: number) => {
@@ -134,28 +152,32 @@ async function main(): Promise<void> {
   let removeIntroKeyListener: (() => void) | null = null
 
   // --- Responsive layout ---
-  function computeLayout(): { cellSize: number; offsetX: number; offsetY: number } {
-    const cellSize = Math.floor(
-      Math.min(window.innerHeight * 0.9, window.innerWidth * 0.55) / BOARD_ROWS
-    )
-    const boardWidth = cellSize * BOARD_COLS
-    const boardHeight = cellSize * BOARD_ROWS
-    const offsetX = Math.floor((window.innerWidth - boardWidth) / 2)
-    // Center board vertically on mobile, top-align on desktop with margin
-    const offsetY = Math.floor((window.innerHeight - boardHeight) / 2)
-    return { cellSize, offsetX, offsetY }
-  }
+  let layout: Layout = computeLayout(window.innerWidth, window.innerHeight)
+
+  // Board gestures (drag = move, tap = rotate, swipe down = drop, swipe up = hold)
+  const gestures = new GestureRecognizer(layout.cellSize)
+  attachGestures(
+    canvas,
+    gestures,
+    (x, y) => layout.gestureZone !== null && pointInRect(layout.gestureZone, x, y),
+    () => layout.mode === 'portrait' && state.phase === 'playing' && !restartConfirm.isVisible(),
+    (action) => touchInput.enqueue(action),
+  )
 
   function handleResize(): void {
-    const { cellSize, offsetX, offsetY } = computeLayout()
+    layout = computeLayout(window.innerWidth, window.innerHeight)
+    const { cellSize, offsetX, offsetY } = layout
+    gestures.setCellSize(cellSize)
 
     backgroundRenderer.resize(window.innerWidth, window.innerHeight)
     boardGlow.resize(cellSize, offsetX, offsetY)
     boardRenderer.resize(cellSize, offsetX, offsetY)
     pieceRenderer.resize(cellSize, offsetX, offsetY)
     effectsRenderer.resize(cellSize, offsetX, offsetY)
-    hud.resize(cellSize, offsetX, offsetY)
-    touchInput.resize(cellSize)
+    hud.resize(cellSize, offsetX, offsetY, layout.hudStrip)
+    touchInput.resize(
+      layout.controls ?? { x: 0, y: window.innerHeight - 124, width: window.innerWidth, height: 124 },
+    )
     pauseModal.resize(window.innerWidth, window.innerHeight)
 
     // Show/hide touch controls based on viewport width
@@ -174,7 +196,9 @@ async function main(): Promise<void> {
   // Main menu — rendered on top of everything; destroyed on first Start action
   let mainMenu: MainMenu | null = new MainMenu(mainMenuContainer, app)
   mainMenu.onExit = handleExit
+  mainMenu.onOpenSettings = openSettings
   removeIntroKeyListener = attachIntroKeyListener()
+  applySettings(loadSettings())
 
   const gameOverOverlay = new GameOverOverlay(modalContainer)
   gameOverOverlay.onReturnToMenu = () => navigateToTitle()
@@ -388,6 +412,8 @@ async function main(): Promise<void> {
 
     mainMenu = new MainMenu(mainMenuContainer, app)
     mainMenu.onExit = handleExit
+    mainMenu.onOpenSettings = openSettings
+    fades.fadeIn(mainMenuContainer)
     mainMenu.resize(window.innerWidth, window.innerHeight)
     removeIntroKeyListener = attachIntroKeyListener()
 
@@ -399,6 +425,11 @@ async function main(): Promise<void> {
    * 1. Attempt window.close() (may be blocked by browser).
    * 2. After 50ms, if the window is still open, show the fallback message.
    */
+  function openSettings(): void {
+    keyboard.setSuspended(true)
+    settingsPanel.show(loadDaily().variants)
+  }
+
   function handleExit(): void {
     window.close()
     setTimeout(() => {
@@ -421,11 +452,11 @@ async function main(): Promise<void> {
     // Drain accumulated time in fixed logic steps
     while (accumulator >= LOGIC_TICK_MS) {
       // Collect all actions from this tick
-      let bufferedActions = [
+      let bufferedActions = transitionGuard.filter([
         ...keyboard.flush(),
         ...touchInput.flush(),
         ...(mainMenu?.flushActions() ?? []),
-      ]
+      ], now)
       // Records screen open over the menu: nothing may start the game
       const sprintRequested = mainMenu?.takeSprintRequest() ?? false
       if (mainMenu?.isShowingRecords() === true) bufferedActions = []
@@ -442,7 +473,10 @@ async function main(): Promise<void> {
       ]
 
       // Deduplicate: combine buffered + held, remove duplicates
-      const allActions = deduplicateActions([...bufferedActions, ...heldActions])
+      const allActions = transitionGuard.filter(
+        deduplicateActions([...bufferedActions, ...heldActions]),
+        now,
+      )
 
       // Notify audio layer of player actions (before engine processes them)
       for (const action of allActions) {
@@ -467,12 +501,15 @@ async function main(): Promise<void> {
           removeIntroKeyListener = null
         }
         hud.setVisible(true)
+        fades.fadeIn(uiContainer)
+        transitionGuard.begin(now)
       }
 
       // Pass events to effects renderer and audio layer
       if (result.events.length > 0) {
         effectsRenderer.onEvents(result.events)
         audioManager.onEvents(result.events)
+        haptics.onEvents(result.events)
       }
 
       accumulator -= LOGIC_TICK_MS
@@ -483,13 +520,17 @@ async function main(): Promise<void> {
     const justPaused = prevPhase !== 'paused' && currentPhase === 'paused'
     const justResumed = prevPhase === 'paused' && currentPhase !== 'paused'
 
+    if (justPaused || justResumed) transitionGuard.begin(now)
+
     if (justPaused) {
       audioManager.onPhaseChange('paused')
+      touchInput.releaseAll()
       // Game just transitioned into pause — show blur and modal
       pauseSelectedIndex = 0
       applyPauseBlur()
       pauseModal.setStats({ playedMs: state.playedMs, pieces: lockedPieceCount(state) })
       pauseModal.show(pauseSelectedIndex)
+      fades.fadeIn(modalContainer)
       // Attach key listener; guard against double-attach
       if (removePauseKeyListener === null) {
         removePauseKeyListener = attachPauseKeyListener()
@@ -509,6 +550,12 @@ async function main(): Promise<void> {
     }
 
     const justGameOver = prevPhase !== 'gameover' && currentPhase === 'gameover'
+
+    if (justGameOver) {
+      addLines(state.lines)
+      transitionGuard.begin(now)
+      fades.fadeIn(modalContainer)
+    }
 
     if (justGameOver && state.mode === 'sprint') {
       // Sprint: never touches the score table; a time is saved only on completion
@@ -536,6 +583,7 @@ async function main(): Promise<void> {
 
     // Advance effect animations (every render frame)
     effectsRenderer.tick(delta)
+    fades.tick(delta)
 
     requestAnimationFrame(loop)
   }

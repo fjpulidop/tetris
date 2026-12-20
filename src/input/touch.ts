@@ -1,15 +1,20 @@
 /**
  * Touch / virtual button input handler.
- * Renders 6 virtual buttons using PixiJS Graphics on the canvas.
- * Uses pointerdown/pointerup events (PixiJS v8 interaction API).
+ * Renders virtual buttons using PixiJS Graphics inside a controls band
+ * placed below the board (so thumbs never cover the falling piece).
  *
- * Layout (portrait):
- *   [ ← ]  [ ↓ ]  [ → ]    (move controls, left side)
- *   [ ↺ ]  [ ⬛ ]  [ ↻ ]    (rotate/hard-drop, right side)
+ * Layout (two rows of four):
+ *   [ ↺ ] [ ⬇⬇ ] [ ↻ ] [ HOLD ]
+ *   [ ← ] [ ↓  ] [ → ] [ ⏸ ]
+ *
+ * Left/right use the same DAS/ARR timing as the keyboard so a held thumb
+ * moves one column at a time, then repeats at a controllable rate.
  */
 
 import { Container, Graphics, Text, TextStyle } from 'pixi.js'
 import { GameAction } from '../engine/types.js'
+import { ARR_MS, DAS_MS } from './keyboard.js'
+import type { Rect } from '../layout/layout.js'
 
 interface ButtonConfig {
   label: string
@@ -17,32 +22,43 @@ interface ButtonConfig {
   held: boolean  // true = action repeats while held; false = tap only
 }
 
-const BUTTONS: ButtonConfig[] = [
+/** Row-major, 4 columns. */
+export const TOUCH_BUTTONS: ButtonConfig[] = [
+  { label: '↺', action: GameAction.RotateCCW, held: false },
+  { label: '⤓', action: GameAction.HardDrop, held: false },
+  { label: '↻', action: GameAction.RotateCW, held: false },
+  { label: 'HOLD', action: GameAction.Hold, held: false },
   { label: '←', action: GameAction.MoveLeft, held: true },
   { label: '↓', action: GameAction.SoftDrop, held: true },
   { label: '→', action: GameAction.MoveRight, held: true },
-  { label: '↺', action: GameAction.RotateCCW, held: false },
-  { label: '⬛', action: GameAction.HardDrop, held: false },
-  { label: '↻', action: GameAction.RotateCW, held: false },
+  { label: '⏸', action: GameAction.Pause, held: false },
 ]
+
+const COLUMNS = 4
+const GAP = 6
 
 interface VirtualButton {
   container: Container
   graphics: Graphics
   config: ButtonConfig
   isHeld: boolean
+  heldMs: number
+  dasTriggered: boolean
+  size: { w: number; h: number }
 }
+
+const isDas = (a: GameAction): boolean => a === GameAction.MoveLeft || a === GameAction.MoveRight
 
 export class TouchInput {
   private stage: Container
   private container: Container
   private buffer: GameAction[] = []
   private buttons: VirtualButton[] = []
-  private cellSize: number
+  private band: Rect
 
-  constructor(stage: Container, cellSize: number) {
+  constructor(stage: Container, band?: Rect) {
     this.stage = stage
-    this.cellSize = cellSize
+    this.band = band ?? { x: 0, y: window.innerHeight - 130, width: window.innerWidth, height: 124 }
 
     this.container = new Container()
     stage.addChild(this.container)
@@ -51,15 +67,9 @@ export class TouchInput {
   }
 
   private createButtons(): void {
-    const labelStyle = new TextStyle({
-      fill: 0xffffff,
-      fontSize: 20,
-      fontWeight: 'bold',
-    })
+    const labelStyle = new TextStyle({ fill: 0xffffff, fontSize: 22, fontWeight: 'bold' })
 
-    for (let i = 0; i < BUTTONS.length; i++) {
-      const config = BUTTONS[i]!
-
+    for (const config of TOUCH_BUTTONS) {
       const btnContainer = new Container()
       btnContainer.eventMode = 'static'
       btnContainer.cursor = 'pointer'
@@ -76,25 +86,19 @@ export class TouchInput {
         graphics,
         config,
         isHeld: false,
+        heldMs: 0,
+        dasTriggered: false,
+        size: { w: 0, h: 0 },
       }
 
-      // Pointer events
-      btnContainer.on('pointerdown', (e) => {
+      btnContainer.on('pointerdown', (e: { stopPropagation(): void }) => {
         e.stopPropagation()
-        if (config.held) {
-          vBtn.isHeld = true
-        }
-        this.buffer.push(config.action)
+        this.press(vBtn)
       })
-
-      btnContainer.on('pointerup', () => {
-        vBtn.isHeld = false
-      })
-
-      // Handle pointer leaving the button area while held
-      btnContainer.on('pointerupoutside', () => {
-        vBtn.isHeld = false
-      })
+      const release = (): void => this.release(vBtn)
+      btnContainer.on('pointerup', release)
+      btnContainer.on('pointerupoutside', release)
+      btnContainer.on('pointercancel', release)
 
       this.container.addChild(btnContainer)
       this.buttons.push(vBtn)
@@ -103,68 +107,74 @@ export class TouchInput {
     this.layoutButtons()
   }
 
-  private layoutButtons(): void {
-    const btnSize = Math.max(44, this.cellSize * 1.5)
-    const padding = 8
-    const totalWidth = 3 * btnSize + 2 * padding
-
-    // Position bottom row at bottom of screen with some margin
-    const screenHeight = window.innerHeight
-    const screenWidth = window.innerWidth
-    const bottomY = screenHeight - btnSize - 20
-
-    // Left group: ← ↓ →
-    const leftGroupX = (screenWidth / 2 - totalWidth) / 2
-    const rightGroupX = screenWidth / 2 + (screenWidth / 2 - totalWidth) / 2
-
-    const positions = [
-      // Left group row
-      { x: leftGroupX, y: bottomY },
-      { x: leftGroupX + btnSize + padding, y: bottomY },
-      { x: leftGroupX + (btnSize + padding) * 2, y: bottomY },
-      // Right group row
-      { x: rightGroupX, y: bottomY },
-      { x: rightGroupX + btnSize + padding, y: bottomY },
-      { x: rightGroupX + (btnSize + padding) * 2, y: bottomY },
-    ]
-
-    for (let i = 0; i < this.buttons.length; i++) {
-      const btn = this.buttons[i]!
-      const pos = positions[i] ?? { x: 0, y: bottomY }
-
-      btn.container.x = pos.x
-      btn.container.y = pos.y
-
-      // Resize hit area and graphics
-      btn.graphics.clear()
-      btn.graphics.roundRect(0, 0, btnSize, btnSize, 8)
-      btn.graphics.fill({ color: 0x2a0a5e, alpha: 0.85 })
-      btn.graphics.setStrokeStyle({ width: 2, color: 0x00f0ff })
-      btn.graphics.roundRect(0, 0, btnSize, btnSize, 8)
-      btn.graphics.stroke()
-
-      // Center label text within button
-      const label = btn.container.children[1] as Text | undefined
-      if (label) {
-        label.x = btnSize / 2
-        label.y = btnSize / 2
-      }
-
-      // Set hit area for pointer events
-      btn.container.hitArea = {
-        contains: (x: number, y: number) => x >= 0 && x <= btnSize && y >= 0 && y <= btnSize,
-      }
+  private press(btn: VirtualButton): void {
+    if (btn.config.held) {
+      btn.isHeld = true
+      btn.heldMs = 0
+      btn.dasTriggered = false
     }
+    this.buffer.push(btn.config.action)
+    this.draw(btn, true)
   }
 
-  resize(cellSize: number): void {
-    this.cellSize = cellSize
+  private release(btn: VirtualButton): void {
+    btn.isHeld = false
+    this.draw(btn, false)
+  }
+
+  private draw(btn: VirtualButton, pressed: boolean): void {
+    const { w, h } = btn.size
+    const g = btn.graphics
+    g.clear()
+    g.roundRect(0, 0, w, h, 10)
+    g.fill({ color: pressed ? 0x6a22c4 : 0x2a0a5e, alpha: 0.9 })
+    g.roundRect(0, 0, w, h, 10)
+    g.stroke({ width: 2, color: 0x00f0ff })
+  }
+
+  private layoutButtons(): void {
+    const rows = Math.ceil(TOUCH_BUTTONS.length / COLUMNS)
+    const w = (this.band.width - GAP * (COLUMNS + 1)) / COLUMNS
+    const h = (this.band.height - GAP * (rows + 1)) / rows
+
+    this.buttons.forEach((btn, i) => {
+      const col = i % COLUMNS
+      const row = Math.floor(i / COLUMNS)
+      btn.container.x = this.band.x + GAP + col * (w + GAP)
+      btn.container.y = this.band.y + GAP + row * (h + GAP)
+      btn.size = { w, h }
+      this.draw(btn, btn.isHeld)
+
+      const label = btn.container.children[1] as Text | undefined
+      if (label) {
+        label.x = w / 2
+        label.y = h / 2
+      }
+      btn.container.hitArea = {
+        contains: (x: number, y: number) => x >= 0 && x <= w && y >= 0 && y <= h,
+      }
+    })
+  }
+
+  /** Rectangles of the buttons in screen space (for tests and layout checks). */
+  getButtonRects(): { action: GameAction; rect: Rect }[] {
+    return this.buttons.map((b) => ({
+      action: b.config.action,
+      rect: { x: b.container.x, y: b.container.y, width: b.size.w, height: b.size.h },
+    }))
+  }
+
+  resize(band: Rect): void {
+    this.band = band
     this.layoutButtons()
   }
 
-  /**
-   * Return and clear the action buffer.
-   */
+  /** Queue an action (used by board gestures). */
+  enqueue(action: GameAction): void {
+    this.buffer.push(action)
+  }
+
+  /** Return and clear the action buffer. */
   flush(): GameAction[] {
     const actions = this.buffer
     this.buffer = []
@@ -172,24 +182,41 @@ export class TouchInput {
   }
 
   /**
-   * Return actions for buttons currently held down.
-   * The deltaMs parameter is accepted for interface consistency with
-   * KeyboardInput but is intentionally ignored — touch buttons fire every tick.
+   * Actions for buttons currently held. Left/right use DAS/ARR (one step on
+   * press, then repeat after DAS_MS every ARR_MS); soft drop fires every tick.
    */
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  getHeldActions(_deltaMs: number): GameAction[] {
+  getHeldActions(deltaMs: number): GameAction[] {
     const actions: GameAction[] = []
     for (const btn of this.buttons) {
-      if (btn.isHeld && btn.config.held) {
-        actions.push(btn.config.action)
+      if (!btn.isHeld || !btn.config.held) continue
+      const action = btn.config.action
+      if (!isDas(action)) {
+        actions.push(action)
+        continue
       }
+      const before = btn.heldMs
+      btn.heldMs += deltaMs
+      if (btn.heldMs < DAS_MS) continue
+      const sinceDas = btn.heldMs - DAS_MS
+      const prevSince = Math.max(0, before - DAS_MS)
+      const steps = btn.dasTriggered
+        ? Math.floor(sinceDas / ARR_MS) - Math.floor(prevSince / ARR_MS)
+        : 1 + Math.floor(sinceDas / ARR_MS)
+      btn.dasTriggered = true
+      for (let i = 0; i < steps; i++) actions.push(action)
     }
     return actions
+  }
+
+  /** Release every held button (e.g. when the game pauses). */
+  releaseAll(): void {
+    for (const btn of this.buttons) this.release(btn)
   }
 
   /** Show or hide touch controls. */
   setVisible(visible: boolean): void {
     this.container.visible = visible
+    if (!visible) this.releaseAll()
   }
 
   destroy(): void {

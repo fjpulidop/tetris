@@ -16,3 +16,29 @@ describe('synthwave background grid', () => {
     }
   })
 })
+
+describe('background parallax vs fixed board (spec 20 C2)', () => {
+  it('background sway moves over time', async () => {
+    const { backgroundSway } = await import('../../renderer/background.js')
+    expect(Math.abs(backgroundSway(0, 360) - backgroundSway(3000, 360))).toBeGreaterThan(1)
+  })
+  it('board position depends only on layout, never on time', async () => {
+    const { computeLayout } = await import('../../layout/layout.js')
+    expect(computeLayout(360, 640)).toEqual(computeLayout(360, 640))
+  })
+  it('board container stays put while background ticks', async () => {
+    const { Container } = await import('pixi.js')
+    const { BackgroundRenderer } = await import('../../renderer/background.js')
+    const { BoardRenderer } = await import('../../renderer/boardRenderer.js')
+    const stage = new Container()
+    const bg = new BackgroundRenderer(stage)
+    const board = new BoardRenderer(stage)
+    bg.resize(360, 640)
+    board.resize(24, 30, 40)
+    const pos = (): number[] => stage.children[1]!.children.length ? [stage.children[1]!.x, stage.children[1]!.y] : []
+    const before = pos()
+    for (let i = 0; i < 50; i++) bg.tick(100)
+    expect(pos()).toEqual(before)
+    expect(before).toEqual([30, 40])
+  })
+})

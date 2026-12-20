@@ -28,7 +28,7 @@ const LOCK_PULSE_MS = 220
 const LOCK_SPARKS_PER_CELL = 3
 
 /** Total particle pool size: 4 rows x 66 sparks + lock dust + buffer. */
-const PARTICLE_POOL_SIZE = 360
+const PARTICLE_POOL_SIZE = 520
 
 /** Neon colours cycled across cleared rows. */
 const CLEAR_COLORS = [SW.cyan, SW.magenta, SW.violet, SW.sunTop] as const
@@ -45,16 +45,31 @@ export interface LineClearProfile {
 }
 
 /** Effect strength for a clear of `count` lines. Monotonic in count. */
-export function lineClearProfile(count: number): LineClearProfile {
+export function lineClearProfile(count: number, streak = 0): LineClearProfile {
   const n = Math.max(1, Math.min(4, Math.round(count)))
+  const k = Math.max(0, Math.min(MAX_STREAK, Math.floor(streak)))
   return {
-    particlesPerRow: 30 + (n - 1) * 12,
-    rings: n,
-    beamMs: 260 + (n - 1) * 80,
-    washAlpha: n >= 4 ? 0.55 : n === 3 ? 0.25 : 0,
-    intensity: 0.6 + (n - 1) * 0.13,
+    particlesPerRow: 30 + (n - 1) * 12 + k * 6,
+    rings: n + Math.min(2, k),
+    beamMs: 260 + (n - 1) * 80 + k * 20,
+    washAlpha: Math.min(0.7, (n >= 4 ? 0.55 : n === 3 ? 0.25 : 0) + (k > 0 ? 0.06 * k : 0)),
+    intensity: 0.6 + (n - 1) * 0.13 + k * 0.05,
   }
 }
+
+/** Gentler profile for "reduce effects": fewer particles/rings, no full-board wash. */
+export function reduceProfile(p: LineClearProfile): LineClearProfile {
+  return {
+    particlesPerRow: Math.ceil(p.particlesPerRow / 4),
+    rings: Math.min(1, p.rings),
+    beamMs: Math.min(p.beamMs, 200),
+    washAlpha: 0,
+    intensity: p.intensity * 0.7,
+  }
+}
+
+/** Streak steps beyond which the effect stops growing. */
+export const MAX_STREAK = 5
 
 /** Neon colour for a piece type (never white). */
 export function lockColor(type: PieceType): number {
@@ -86,6 +101,8 @@ export class EffectsRenderer {
   private particlePool: Particle[]
   private fx: Fx[] = []
 
+  private reduced = false
+  private accent: number | null = null
   private cellSize = 0
   private offsetX = 0
   private offsetY = 0
@@ -115,6 +132,13 @@ export class EffectsRenderer {
     this.container.y = offsetY
   }
 
+  /** Reduce effects: fewer particles, no full-board flash, no lock dust. */
+  setReduced(on: boolean): void { this.reduced = on }
+  isReduced(): boolean { return this.reduced }
+
+  /** Chosen variant colour used for the first beam colour (null = default theme). */
+  setAccent(color: number | null): void { this.accent = color }
+
   /** Number of active animated effects (beams, rings, washes, pulses). For tests. */
   get activeFxCount(): number {
     return this.fx.length
@@ -130,8 +154,12 @@ export class EffectsRenderer {
   onEvents(events: GameEvent[]): void {
     for (const event of events) {
       if (event.type === 'line-clear') {
-        const p = event.payload as { rows?: number[]; count?: number } | undefined
-        if (p && Array.isArray(p.rows)) this.triggerLineClear(p.rows, p.count ?? p.rows.length)
+        const p = event.payload as { rows?: number[]; count?: number; combo?: number } | undefined
+        if (p && Array.isArray(p.rows)) {
+          // Engine combo: 1 = isolated clear, 2+ = consecutive placements with clears.
+          const streak = Math.max(0, (p.combo ?? 1) - 1)
+          this.triggerLineClear(p.rows, p.count ?? p.rows.length, streak)
+        }
       } else if (event.type === 'piece-lock') {
         if (event.lock) this.triggerLock(event.lock.pieceType, event.lock.cells)
       }
@@ -147,14 +175,15 @@ export class EffectsRenderer {
     this.fx.push({ g, life: ms, maxLife: ms, kind, baseAlpha, grow, delay })
   }
 
-  private triggerLineClear(rows: number[], count: number): void {
+  private triggerLineClear(rows: number[], count: number, streak = 0): void {
     if (this.cellSize === 0) return
-    const profile = lineClearProfile(count)
+    const base = lineClearProfile(count, streak)
+    const profile = this.reduced ? reduceProfile(base) : base
     const s = this.cellSize
     const width = BOARD_COLS * s
 
     rows.forEach((row, i) => {
-      const color = CLEAR_COLORS[i % CLEAR_COLORS.length]!
+      const color = i % CLEAR_COLORS.length === 0 && this.accent !== null ? this.accent : CLEAR_COLORS[i % CLEAR_COLORS.length]!
       const cy = (row + 0.5) * s
 
       // Beam: bright core + wide neon band, pivoted at the row centre.
@@ -223,7 +252,7 @@ export class EffectsRenderer {
       this.addFx('pulse', g, LOCK_PULSE_MS, 1.7, 0.9)
 
       // Dust sparks from the landing edge (cells with nothing of the piece below).
-      if (!occupied.has(`${row + 1},${col}`)) {
+      if (!this.reduced && !occupied.has(`${row + 1},${col}`)) {
         let activated = 0
         for (const p of this.particlePool) {
           if (activated >= LOCK_SPARKS_PER_CELL) break

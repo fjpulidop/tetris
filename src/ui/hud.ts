@@ -11,6 +11,7 @@ import type { PieceType } from '../engine/types.js'
 import { SPRINT_LINES } from '../engine/gameState.js'
 import { formatTime } from '../storage/sprintTime.js'
 import { CELL_COLORS } from '../renderer/boardRenderer.js'
+import { drawBeveledCell } from '../renderer/cellStyle.js'
 import { PIECE_COLORS } from '../engine/pieces.js'
 import { SW, FONT_FAMILY as SW_FONT } from '../theme/synthwave.js'
 
@@ -179,10 +180,21 @@ export class HUD {
     this.container.addChild(this.timerText)
   }
 
-  resize(cellSize: number, boardOffsetX: number, boardOffsetY: number): void {
+  /** Compact horizontal strip (portrait phones); null = side panel. */
+  private strip: HudBox | null = null
+  private previewCell = 14
+
+  /** True when laid out as the compact portrait strip. */
+  isCompact(): boolean {
+    return this.strip !== null
+  }
+
+  resize(cellSize: number, boardOffsetX: number, boardOffsetY: number, strip: HudBox | null = null): void {
     this.cellSize = cellSize
     this.boardOffsetX = boardOffsetX
     this.boardOffsetY = boardOffsetY
+    this.strip = strip
+    this.previewCell = strip ? 9 : 14
 
     this.layoutElements()
     // Force redraw of next piece preview on resize
@@ -190,7 +202,65 @@ export class HUD {
     this.lastHoldPiece = ''
   }
 
+  private layoutCompact(strip: HudBox): void {
+    this.container.x = strip.x
+    this.container.y = strip.y
+    const pad = 8
+    const w = strip.width
+    const boxW = 44
+    const boxH = 30
+    const showSide = [this.countLabel, ...COUNT_ORDER.map((t) => this.countRows[t])]
+    for (const e of showSide) e.visible = false
+
+    const colX = [pad, pad + Math.floor(w * 0.27), pad + Math.floor(w * 0.43)]
+    const place = (label: Text, value: Text, x: number): void => {
+      label.x = x; label.y = 4
+      value.x = x; value.y = 18
+    }
+    place(this.scoreLabel, this.scoreValue, colX[0]!)
+    place(this.levelLabel, this.levelValue, colX[1]!)
+    place(this.linesLabel, this.linesValue, colX[2]!)
+    this.levelBar.x = colX[1]!
+    this.levelBar.y = 42
+    this.levelBarY = 42
+
+    this.nextBox = { x: w - pad - boxW, y: 20, width: boxW, height: boxH }
+    this.holdBox = { x: w - pad * 2 - boxW * 2, y: 20, width: boxW, height: boxH }
+    this.nextLabel.x = this.nextBox.x; this.nextLabel.y = 4
+    this.holdLabel.x = this.holdBox.x; this.holdLabel.y = 4
+    this.nextPreview.x = this.nextBox.x + 4; this.nextPreview.y = this.nextBox.y + 3
+    this.holdPreview.x = this.holdBox.x + 4; this.holdPreview.y = this.holdBox.y + 3
+
+    this.muteButton.x = pad
+    this.muteButton.y = 42
+    this.timerText.x = colX[2]!
+    this.timerText.y = 36
+
+    // Notices float over the top of the board
+    this.comboNotice.x = this.boardOffsetX - strip.x + 10 * this.cellSize - 6
+    this.comboNotice.y = this.boardOffsetY - strip.y + 4
+    for (const [i, notice] of [this.tSpinNotice, this.b2bNotice].entries()) {
+      notice.x = this.comboNotice.x
+      notice.y = this.comboNotice.y + (i + 1) * 18
+    }
+
+    this.panel.clear()
+    this.panel.roundRect(0, 0, w, strip.height, 8)
+    this.panel.fill({ color: PANEL_BACKGROUND, alpha: 0.85 })
+    for (const b of [this.holdBox, this.nextBox]) {
+      this.panel.roundRect(b.x, b.y, b.width, b.height, 4)
+      this.panel.fill({ color: PIECE_BOX_BORDER, alpha: 1 })
+      this.panel.roundRect(b.x + 1, b.y + 1, b.width - 2, b.height - 2, 3)
+      this.panel.fill({ color: PIECE_BOX_FILL, alpha: 1 })
+    }
+  }
+
   private layoutElements(): void {
+    if (this.strip) {
+      this.layoutCompact(this.strip)
+      return
+    }
+    for (const e of [this.countLabel, ...COUNT_ORDER.map((t) => this.countRows[t])]) e.visible = true
     const boardWidth = 10 * this.cellSize
     // Position HUD to the right of the board
     const hudX = this.boardOffsetX + boardWidth + 12
@@ -442,7 +512,7 @@ export class HUD {
     target.clear()
     if (pieceType === null) return
 
-    const previewCellSize = 14
+    const previewCellSize = this.previewCell
     const shapes = PIECE_SHAPES[pieceType as keyof typeof PIECE_SHAPES]
     if (!shapes) return
     const shape = shapes[0]
@@ -454,8 +524,7 @@ export class HUD {
     for (const [dr, dc] of shape) {
       const x = dc * previewCellSize
       const y = dr * previewCellSize
-      target.roundRect(x, y, previewCellSize - 1, previewCellSize - 1, 2)
-      target.fill({ color, alpha: 1 })
+      drawBeveledCell(target, x, y, previewCellSize - 1, color)
     }
   }
 }

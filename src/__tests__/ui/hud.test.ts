@@ -43,6 +43,12 @@ vi.mock('pixi.js', () => {
     roundRect(...args: number[]): this { return this }
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     fill(opts: unknown): this { return this }
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    poly(...args: unknown[]): this { return this }
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    circle(...args: number[]): this { return this }
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    stroke(opts?: unknown): this { return this }
   }
 
   class MockText extends MockContainer {
