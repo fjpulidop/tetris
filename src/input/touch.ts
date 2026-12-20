@@ -138,8 +138,8 @@ export class TouchInput {
       // Resize hit area and graphics
       btn.graphics.clear()
       btn.graphics.roundRect(0, 0, btnSize, btnSize, 8)
-      btn.graphics.fill({ color: 0x333355, alpha: 0.85 })
-      btn.graphics.setStrokeStyle({ width: 2, color: 0x6666aa })
+      btn.graphics.fill({ color: 0x2a0a5e, alpha: 0.85 })
+      btn.graphics.setStrokeStyle({ width: 2, color: 0x00f0ff })
       btn.graphics.roundRect(0, 0, btnSize, btnSize, 8)
       btn.graphics.stroke()
 

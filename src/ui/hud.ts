@@ -12,10 +12,11 @@ import { SPRINT_LINES } from '../engine/gameState.js'
 import { formatTime } from '../storage/sprintTime.js'
 import { CELL_COLORS } from '../renderer/boardRenderer.js'
 import { PIECE_COLORS } from '../engine/pieces.js'
+import { SW, FONT_FAMILY as SW_FONT } from '../theme/synthwave.js'
 
-const LABEL_COLOR = 0x8888cc
-const VALUE_COLOR = 0xffffff
-const PANEL_BACKGROUND = 0x12122a
+const LABEL_COLOR = SW.cyan
+const VALUE_COLOR = SW.text
+const PANEL_BACKGROUND = SW.panel
 const COMBO_NOTICE_MS = 1200
 /** Lines needed per level (mirrors the engine rule: level = floor(lines / 10) + 1). */
 export const LINES_PER_LEVEL = 10
@@ -36,8 +37,8 @@ function formatCountRow(type: PieceType, n: number): string {
   return `${type}  ${String(n).padStart(3, ' ')}`
 }
 
-const PIECE_BOX_BORDER = 0x4444aa
-const PIECE_BOX_FILL = 0x0a0a1c
+const PIECE_BOX_BORDER = SW.violet
+const PIECE_BOX_FILL = SW.panelDark
 const PIECE_BOX_W = 72
 const PIECE_BOX_H = 44
 const PIECE_BOX_PAD = 4
@@ -109,8 +110,8 @@ export class HUD {
     this.panel = new Graphics()
     this.container.addChild(this.panel)
 
-    const labelStyle = new TextStyle({ fill: LABEL_COLOR, fontSize: 12, fontFamily: 'monospace' })
-    const valueStyle = new TextStyle({ fill: VALUE_COLOR, fontSize: 18, fontFamily: 'monospace', fontWeight: 'bold' })
+    const labelStyle = new TextStyle({ fill: LABEL_COLOR, fontSize: 12, fontFamily: SW_FONT })
+    const valueStyle = new TextStyle({ fill: VALUE_COLOR, fontSize: 18, fontFamily: SW_FONT, fontWeight: 'bold' })
 
     this.scoreLabel = new Text({ text: 'SCORE', style: labelStyle })
     this.scoreValue = new Text({ text: '0', style: valueStyle })
@@ -121,11 +122,11 @@ export class HUD {
     this.linesValue = new Text({ text: '0', style: valueStyle })
     this.comboNotice = new Text({
       text: '',
-      style: { fill: 0xffd166, fontSize: 14, fontFamily: 'monospace', fontWeight: 'bold' },
+      style: { fill: SW.accent, fontSize: 14, fontFamily: SW_FONT, fontWeight: 'bold' },
     })
     this.comboNotice.anchor.x = 1
     this.comboNotice.visible = false
-    const playNoticeStyle = { fill: 0xffd166, fontSize: 14, fontFamily: 'monospace', fontWeight: 'bold' } as const
+    const playNoticeStyle = { fill: SW.accent, fontSize: 14, fontFamily: SW_FONT, fontWeight: 'bold' } as const
     this.tSpinNotice = new Text({ text: 'T-SPIN', style: playNoticeStyle })
     this.tSpinNotice.anchor.x = 1
     this.tSpinNotice.visible = false
@@ -138,7 +139,7 @@ export class HUD {
     this.nextPreview = new Graphics()
 
     this.countLabel = new Text({ text: 'PIECES', style: labelStyle })
-    const rowStyle = new TextStyle({ fill: VALUE_COLOR, fontSize: 12, fontFamily: 'monospace' })
+    const rowStyle = new TextStyle({ fill: VALUE_COLOR, fontSize: 12, fontFamily: SW_FONT })
     this.countRows = {} as Record<PieceType, Text>
     for (const t of COUNT_ORDER) {
       this.countRows[t] = new Text({ text: formatCountRow(t, 0), style: rowStyle })
@@ -162,7 +163,7 @@ export class HUD {
       this.container.addChild(elem)
     }
 
-    const muteStyle = new TextStyle({ fill: 0xffffff, fontSize: 12, fontFamily: 'monospace', fontWeight: 'bold' })
+    const muteStyle = new TextStyle({ fill: SW.magenta, fontSize: 12, fontFamily: SW_FONT, fontWeight: 'bold' })
     this.muteButton = new Text({ text: '[M] MUTE', style: muteStyle })
     this.muteButton.eventMode = 'static'
     this.muteButton.cursor = 'pointer'

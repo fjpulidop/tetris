@@ -5,6 +5,7 @@ Every pull request adds a line under **Unreleased** saying what changed for play
 ## Unreleased
 
 - A progress bar under LEVEL in the HUD shows how many of the 10 lines you have cleared toward the next level; it empties on each level-up and is hidden in SPRINT.
+- New synthwave look: animated horizon-grid background with a sun, neon magenta/cyan/violet menus, HUD, pause and game-over screens, retro type and a neon piece palette; gameplay is unchanged.
 - Lock a T piece with a rotation into a tight slot (3 of its 4 corners filled) for a T-SPIN bonus, and chain Tetrises or T-Spin line clears for a x1.5 Back-to-Back bonus; "T-SPIN" and "B2B" appear briefly beside the board.
 - Clear lines with consecutive pieces to earn increasing combo bonuses and briefly see your streak beside the board.
 - Draw the active piece above its landing preview when their cells overlap.
