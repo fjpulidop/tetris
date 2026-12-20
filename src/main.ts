@@ -36,6 +36,7 @@ import type { Layout } from './layout/layout.js'
 
 // UI
 import { HUD } from './ui/hud.js'
+import { addLines } from './storage/dailyChallenge.js'
 import { MainMenu } from './ui/mainMenu.js'
 import { GameOverOverlay } from './ui/gameOverOverlay.js'
 import { PauseModal } from './ui/pauseModal.js'
@@ -516,6 +517,8 @@ async function main(): Promise<void> {
     }
 
     const justGameOver = prevPhase !== 'gameover' && currentPhase === 'gameover'
+
+    if (justGameOver) addLines(state.lines)
 
     if (justGameOver && state.mode === 'sprint') {
       // Sprint: never touches the score table; a time is saved only on completion

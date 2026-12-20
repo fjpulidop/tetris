@@ -16,6 +16,7 @@ import { GlowFilter } from '@pixi/filter-glow'
 import { GameAction } from '../engine/types.js'
 import { formatRecords, loadScores } from '../storage/highScores.js'
 import { formatTime, loadBestTime } from '../storage/sprintTime.js'
+import { activeVariantColor, formatDaily, loadDaily } from '../storage/dailyChallenge.js'
 import { SW, FONT_FAMILY as SW_FONT } from '../theme/synthwave.js'
 
 /** The display title shown on the main menu. */
@@ -45,6 +46,7 @@ export class MainMenu {
   private recordsOpen = false
   private sprintButton: Container
   private bestText: Text
+  private dailyText: Text
   private sprintRequested = false
   private menuActionBuffer: GameAction[] = []
   private ticker: Ticker
@@ -152,6 +154,14 @@ export class MainMenu {
     this.container.addChild(this.bestText)
     this.refreshBest()
 
+    this.dailyText = new Text({
+      text: '',
+      style: new TextStyle({ fontSize: 16, fill: SW.textDim, fontFamily: FONT_FAMILY }),
+    })
+    this.dailyText.anchor.set(0.5)
+    this.container.addChild(this.dailyText)
+    this.refreshDaily()
+
     // Register ticker for pulsing title animation
     app.ticker.add(this.onTick)
 
@@ -213,6 +223,14 @@ export class MainMenu {
   /** Re-read the best Sprint time from storage and show it. */
   refreshBest(): void {
     this.bestText.text = `SPRINT BEST ${formatTime(loadBestTime())}`
+  }
+
+  /** Re-read the daily challenge from storage and show it (tints title with the reward variant). */
+  refreshDaily(): void {
+    const s = loadDaily()
+    this.dailyText.text = formatDaily(s)
+    const c = activeVariantColor(s)
+    ;(this.titleText.style as TextStyle).fill = c ?? COLOR_TITLE
   }
 
   /** Whether the records screen is currently shown over the menu. */
@@ -278,6 +296,8 @@ export class MainMenu {
     resizeButton(this.exitButton, width / 2, height * 0.56 + 210)
     this.bestText.x = width / 2
     this.bestText.y = height * 0.56 - 50
+    this.dailyText.x = width / 2
+    this.dailyText.y = height * 0.56 - 80
     resizeButton(this.recordsBackButton, width / 2, height * 0.8)
 
     this.recordsBackground.clear()
