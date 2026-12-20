@@ -8,6 +8,7 @@
 import { Container, Graphics } from 'pixi.js'
 import { BOARD_COLS, BOARD_ROWS } from '../engine/board.js'
 import { PIECE_PALETTE, SW } from '../theme/synthwave.js'
+import { drawBeveledCell } from './cellStyle.js'
 import type { GameState } from '../engine/gameState.js'
 
 /** Hex colors for each piece color index (1–7). Index 0 = empty (not drawn). */
@@ -18,9 +19,6 @@ const EMPTY_CELL_COLOR = SW.well
 
 /** Color for grid lines. */
 const GRID_LINE_COLOR = SW.violet
-
-/** Corner radius for cell rectangles. */
-const CELL_RADIUS = 2
 
 export class BoardRenderer {
   private container: Container
@@ -129,8 +127,7 @@ export class BoardRenderer {
           const y = row * this.cellSize + 1
           const size = this.cellSize - 2
 
-          g.roundRect(x, y, size, size, CELL_RADIUS)
-          g.fill({ color, alpha: 1 })
+          drawBeveledCell(g, x, y, size, color)
         }
         // value === 0: clear graphics (cell is empty — grid background shows through)
       }

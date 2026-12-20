@@ -17,7 +17,6 @@ import type { Filter } from 'pixi.js'
 // Engine
 import { createGameState, updateGameState, lockedPieceCount } from './engine/gameState.js'
 import { freshGame, tickGame } from './engine/restart.js'
-import { BOARD_COLS, BOARD_ROWS } from './engine/board.js'
 
 // Renderer
 import { createPixiApp } from './renderer/app.js'
@@ -31,6 +30,9 @@ import { attachPostProcess } from './renderer/postProcess.js'
 // Input
 import { KeyboardInput } from './input/keyboard.js'
 import { TouchInput } from './input/touch.js'
+import { GestureRecognizer, attachGestures } from './input/gestures.js'
+import { computeLayout, pointInRect, MOBILE_BREAKPOINT_PX } from './layout/layout.js'
+import type { Layout } from './layout/layout.js'
 
 // UI
 import { HUD } from './ui/hud.js'
@@ -47,9 +49,6 @@ import { AudioManager } from './audio/audioManager.js'
 
 /** Fixed logic update rate (60 Hz). */
 const LOGIC_TICK_MS = 1000 / 60
-
-/** Mobile breakpoint — show touch controls below this width. */
-const MOBILE_BREAKPOINT_PX = 768
 
 async function main(): Promise<void> {
   // --- Setup ---
@@ -102,7 +101,7 @@ async function main(): Promise<void> {
   hud.setMuted(audioManager.isMuted())
 
   const keyboard = new KeyboardInput()
-  const touchInput = new TouchInput(touchContainer, 30)
+  const touchInput = new TouchInput(touchContainer, computeLayout(window.innerWidth, window.innerHeight).controls ?? undefined)
 
   // Wire pause modal selection callback
   pauseModal.onSelect = (index: number) => {
@@ -134,28 +133,32 @@ async function main(): Promise<void> {
   let removeIntroKeyListener: (() => void) | null = null
 
   // --- Responsive layout ---
-  function computeLayout(): { cellSize: number; offsetX: number; offsetY: number } {
-    const cellSize = Math.floor(
-      Math.min(window.innerHeight * 0.9, window.innerWidth * 0.55) / BOARD_ROWS
-    )
-    const boardWidth = cellSize * BOARD_COLS
-    const boardHeight = cellSize * BOARD_ROWS
-    const offsetX = Math.floor((window.innerWidth - boardWidth) / 2)
-    // Center board vertically on mobile, top-align on desktop with margin
-    const offsetY = Math.floor((window.innerHeight - boardHeight) / 2)
-    return { cellSize, offsetX, offsetY }
-  }
+  let layout: Layout = computeLayout(window.innerWidth, window.innerHeight)
+
+  // Board gestures (drag = move, tap = rotate, swipe down = drop, swipe up = hold)
+  const gestures = new GestureRecognizer(layout.cellSize)
+  attachGestures(
+    canvas,
+    gestures,
+    (x, y) => layout.gestureZone !== null && pointInRect(layout.gestureZone, x, y),
+    () => layout.mode === 'portrait' && state.phase === 'playing' && !restartConfirm.isVisible(),
+    (action) => touchInput.enqueue(action),
+  )
 
   function handleResize(): void {
-    const { cellSize, offsetX, offsetY } = computeLayout()
+    layout = computeLayout(window.innerWidth, window.innerHeight)
+    const { cellSize, offsetX, offsetY } = layout
+    gestures.setCellSize(cellSize)
 
     backgroundRenderer.resize(window.innerWidth, window.innerHeight)
     boardGlow.resize(cellSize, offsetX, offsetY)
     boardRenderer.resize(cellSize, offsetX, offsetY)
     pieceRenderer.resize(cellSize, offsetX, offsetY)
     effectsRenderer.resize(cellSize, offsetX, offsetY)
-    hud.resize(cellSize, offsetX, offsetY)
-    touchInput.resize(cellSize)
+    hud.resize(cellSize, offsetX, offsetY, layout.hudStrip)
+    touchInput.resize(
+      layout.controls ?? { x: 0, y: window.innerHeight - 124, width: window.innerWidth, height: 124 },
+    )
     pauseModal.resize(window.innerWidth, window.innerHeight)
 
     // Show/hide touch controls based on viewport width
@@ -485,6 +488,7 @@ async function main(): Promise<void> {
 
     if (justPaused) {
       audioManager.onPhaseChange('paused')
+      touchInput.releaseAll()
       // Game just transitioned into pause — show blur and modal
       pauseSelectedIndex = 0
       applyPauseBlur()

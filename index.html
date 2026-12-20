@@ -2,12 +2,13 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>Falling-Block Puzzle</title>
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
-      body { background: #0b0221; overflow: hidden; }
-      canvas { display: block; }
+      html, body { height: 100%; overscroll-behavior: none; }
+      body { background: #0b0221; overflow: hidden; position: fixed; inset: 0; width: 100%; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+      canvas { display: block; touch-action: none; }
     </style>
   </head>
   <body>
