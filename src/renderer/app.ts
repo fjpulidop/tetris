@@ -25,7 +25,7 @@ export async function createPixiApp(canvas: HTMLCanvasElement): Promise<Applicat
     resizeTo: window,
     autoDensity: true,
     resolution: Math.min(window.devicePixelRatio, 2),
-    backgroundColor: 0x0a0a0f,
+    backgroundColor: 0x0b0221,
   })
 
   // Log renderer type in development to confirm WebGL/WebGPU/Canvas
