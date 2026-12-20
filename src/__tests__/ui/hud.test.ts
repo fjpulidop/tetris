@@ -276,3 +276,56 @@ describe('HUD T-SPIN / B2B notices', () => {
     expect(tSpin.y).toBeGreaterThan(40)
   })
 })
+
+describe('HUD level progress bar', () => {
+  const at = (lines: number, extra: Record<string, unknown> = {}) =>
+    ({ ...createGameState(), lines, level: Math.floor(lines / 10) + 1, ...extra }) as ReturnType<typeof createGameState>
+
+  it('C1: bar sits below LEVEL value and above LINES label', () => {
+    const hud = makeHud() as any
+    hud.update(createGameState())
+    const p = hud.getLevelProgress()
+    expect(p.visible).toBe(true)
+    expect(p.y).toBeGreaterThan(hud.levelValue.y)
+    expect(p.y + 6).toBeLessThan(hud.linesLabel.y)
+  })
+
+  it('C2: 0 lines empty, 3 lines is 3 of 10', () => {
+    const hud = makeHud()
+    hud.update(at(0))
+    expect(hud.getLevelProgress()).toMatchObject({ filled: 0, total: 10 })
+    hud.update(at(3))
+    expect(hud.getLevelProgress()).toMatchObject({ filled: 3, total: 10 })
+  })
+
+  it('C3: line 10 levels up and empties the bar', () => {
+    const hud = makeHud()
+    hud.update(at(9))
+    expect(hud.getLevelProgress().filled).toBe(9)
+    hud.update(at(10))
+    expect(hud.getLevelProgress().filled).toBe(0)
+  })
+
+  it('C4: 25 lines is level 3 with 5 of 10', () => {
+    const hud = makeHud() as any
+    const s = at(25)
+    expect(s.level).toBe(3)
+    hud.update(s)
+    expect(hud.getLevelProgress().filled).toBe(5)
+  })
+
+  it('C5: new game empties the bar', () => {
+    const hud = makeHud()
+    hud.update(at(7))
+    hud.update(createGameState())
+    expect(hud.getLevelProgress().filled).toBe(0)
+  })
+
+  it('hidden in SPRINT', () => {
+    const hud = makeHud()
+    hud.update(at(3, { mode: 'sprint' }))
+    expect(hud.getLevelProgress().visible).toBe(false)
+    hud.update(at(3))
+    expect(hud.getLevelProgress().visible).toBe(true)
+  })
+})
