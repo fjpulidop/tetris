@@ -4,6 +4,7 @@ Every pull request adds a line under **Unreleased** saying what changed for play
 
 ## Unreleased
 
+- New playable 3D Tetris at /tetris3d.html: a 5x5x12 well with perspective, 8 3D pieces that move, drop and rotate on 3 axes (arrows, Shift, Space, A/D W/S Z/X), full layers clear, and Q/E orbit the camera; the 2D game is unchanged.
 - Press R during a game to restart it: a RESTART GAME? prompt freezes the game; S restarts from a fresh board, N (or nothing else) keeps your game exactly as it was.
 - A progress bar under LEVEL in the HUD shows how many of the 10 lines you have cleared toward the next level; it empties on each level-up and is hidden in SPRINT.
 - New synthwave look: animated horizon-grid background with a sun, neon magenta/cyan/violet menus, HUD, pause and game-over screens, retro type and a neon piece palette; gameplay is unchanged.
