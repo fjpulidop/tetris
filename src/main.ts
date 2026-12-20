@@ -16,6 +16,7 @@ import type { Filter } from 'pixi.js'
 
 // Engine
 import { createGameState, updateGameState, lockedPieceCount } from './engine/gameState.js'
+import { freshGame, tickGame } from './engine/restart.js'
 import { BOARD_COLS, BOARD_ROWS } from './engine/board.js'
 
 // Renderer
@@ -37,6 +38,7 @@ import { MainMenu } from './ui/mainMenu.js'
 import { GameOverOverlay } from './ui/gameOverOverlay.js'
 import { PauseModal } from './ui/pauseModal.js'
 import { SprintResultOverlay } from './ui/sprintResult.js'
+import { RestartConfirm, restartConfirmStep } from './ui/restartConfirm.js'
 import { loadBestTime, submitSprintTime } from './storage/sprintTime.js'
 import { GameAction } from './engine/types.js'
 
@@ -166,6 +168,7 @@ async function main(): Promise<void> {
     mainMenu?.resize(window.innerWidth, window.innerHeight)
     gameOverOverlay.resize(window.innerWidth, window.innerHeight)
     sprintResult.resize(window.innerWidth, window.innerHeight)
+    restartConfirm.resize(window.innerWidth, window.innerHeight)
   }
 
   // Main menu — rendered on top of everything; destroyed on first Start action
@@ -176,10 +179,21 @@ async function main(): Promise<void> {
   const gameOverOverlay = new GameOverOverlay(modalContainer)
   gameOverOverlay.onReturnToMenu = () => navigateToTitle()
   const sprintResult = new SprintResultOverlay(modalContainer)
+  const restartConfirm = new RestartConfirm(modalContainer)
   sprintResult.onRetry = () => restartGame()
   sprintResult.onReturnToMenu = () => navigateToTitle()
   // While typing initials, key presses must not become game actions.
   gameOverOverlay.onEntryActiveChange = (active) => keyboard.setSuspended(active)
+
+  // R during a running game asks for confirmation; only S confirms, only N cancels.
+  window.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.repeat) return
+    const step = restartConfirmStep(restartConfirm.isVisible(), e.code, state.phase)
+    if (step.handled) e.preventDefault()
+    if (step.open) restartConfirm.show()
+    else restartConfirm.hide()
+    if (step.restart) restartGame()
+  })
 
   // Resize listener
   window.addEventListener('resize', handleResize)
@@ -334,6 +348,7 @@ async function main(): Promise<void> {
     removePauseBlur()
     pauseModal.hide()
     sprintResult.hide()
+    restartConfirm.hide()
 
     if (removePauseKeyListener !== null) {
       removePauseKeyListener()
@@ -341,9 +356,7 @@ async function main(): Promise<void> {
     }
 
     // Retry/restart keeps the current mode (Sprint restarts as a fresh Sprint)
-    const fresh = createGameState(state.mode)
-    const result = updateGameState(fresh, [GameAction.Start], 0)
-    state = result.state
+    state = freshGame(state.mode)
     prevPhase = state.phase
     hud.updateCombo(state.combo)
 
@@ -362,6 +375,7 @@ async function main(): Promise<void> {
     pauseModal.hide()
     gameOverOverlay.hide()
     sprintResult.hide()
+    restartConfirm.hide()
 
     if (removePauseKeyListener !== null) {
       removePauseKeyListener()
@@ -437,7 +451,7 @@ async function main(): Promise<void> {
 
       // Advance engine
       const phaseBeforeUpdate = state.phase
-      const result = updateGameState(state, allActions, LOGIC_TICK_MS)
+      const result = tickGame(state, allActions, LOGIC_TICK_MS, restartConfirm.isVisible())
       state = result.state
       renderState = state
       hud.updateCombo(state.combo)
