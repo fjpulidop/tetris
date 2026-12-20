@@ -432,3 +432,49 @@ function collectTexts(root: FakeContainer): FakeContainer[] {
   walk(root)
   return results
 }
+
+// ---------------------------------------------------------------------------
+// Statistics
+// ---------------------------------------------------------------------------
+import { formatPauseStats } from '../../ui/pauseModal.js'
+
+describe('PauseModal — statistics', () => {
+  it('formats time as mm:ss, pieces and PPM with one decimal', () => {
+    expect(formatPauseStats({ playedMs: 125_000, pieces: 50 })).toEqual([
+      'TIME 02:05',
+      'PIECES 50',
+      'PPM 24.0',
+    ])
+  })
+
+  it('shows 0.0 PPM with 0 pieces or 0 time (no NaN/Infinity)', () => {
+    expect(formatPauseStats({ playedMs: 60_000, pieces: 0 })[2]).toBe('PPM 0.0')
+    expect(formatPauseStats({ playedMs: 0, pieces: 5 })[2]).toBe('PPM 0.0')
+    expect(formatPauseStats({ playedMs: 0, pieces: 0 }).join(' ')).not.toMatch(/NaN|Infinity/)
+  })
+
+  it('setStats updates the text each time and keeps options below the stats', () => {
+    const stage = makeStage()
+    const modal = new PauseModal(stage as never)
+    modal.resize(800, 600)
+    modal.show()
+    modal.setStats({ playedMs: 30_000, pieces: 10 })
+    const texts = collectTexts(stage.children[0]!)
+    const stats = texts.find((t) => t.text?.startsWith('TIME'))!
+    expect(stats.text).toBe('TIME 00:30\nPIECES 10\nPPM 20.0')
+    modal.setStats({ playedMs: 60_000, pieces: 30 })
+    expect(stats.text).toBe('TIME 01:00\nPIECES 30\nPPM 30.0')
+    const opt = texts.find((t) => t.text?.includes('RESUME'))!
+    expect(opt.y).toBeGreaterThanOrEqual(stats.y + 3 * 18)
+  })
+
+  it('options still fire onSelect', () => {
+    const stage = makeStage()
+    const modal = new PauseModal(stage as never)
+    const sel = vi.fn()
+    modal.onSelect = sel
+    modal.show()
+    collectInteractives(stage.children[0]!)[1]!.emit('pointerup')
+    expect(sel).toHaveBeenCalledWith(1)
+  })
+})

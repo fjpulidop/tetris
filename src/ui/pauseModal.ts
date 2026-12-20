@@ -36,6 +36,21 @@ const SELECTED_PREFIX = '▶ '
  *  footprint. Using two spaces ensures column alignment on monospace. */
 const UNSELECTED_PREFIX = '  '
 
+export interface PauseStats {
+  playedMs: number
+  pieces: number
+}
+
+/** Format the pause statistics lines: TIME mm:ss, PIECES n, PPM x.x (0.0 when no time or pieces). */
+export function formatPauseStats(stats: PauseStats): string[] {
+  const totalSec = Math.max(0, Math.floor(stats.playedMs / 1000))
+  const mm = String(Math.floor(totalSec / 60)).padStart(2, '0')
+  const ss = String(totalSec % 60).padStart(2, '0')
+  const minutes = stats.playedMs / 60000
+  const ppm = minutes > 0 && stats.pieces > 0 ? stats.pieces / minutes : 0
+  return [`TIME ${mm}:${ss}`, `PIECES ${stats.pieces}`, `PPM ${(Number.isFinite(ppm) ? ppm : 0).toFixed(1)}`]
+}
+
 export class PauseModal {
   /** Called when the user confirms an option. Index 0 = Resume, 1 = Restart, 2 = Return to Title Screen. */
   onSelect: (index: number) => void = () => undefined
@@ -45,10 +60,13 @@ export class PauseModal {
   private background: Graphics
   private titleText: Text
   private optionTexts: Text[]
+  private statsText: Text
   /** Index of the currently highlighted option. */
   private selectedIndex = 0
   /** Whether panelRoot is currently attached to the stage. */
   private visible = false
+  private viewW = 0
+  private viewH = 0
 
   constructor(stage: Container) {
     this.stage = stage
@@ -70,6 +88,17 @@ export class PauseModal {
     })
     this.titleText = new Text({ text: 'PAUSED', style: titleStyle })
     this.panelRoot.addChild(this.titleText)
+
+    this.statsText = new Text({
+      text: '',
+      style: new TextStyle({
+        fill: COLOR_TITLE,
+        fontSize: 18,
+        fontFamily: FONT_FAMILY,
+        align: 'center',
+      }),
+    })
+    this.panelRoot.addChild(this.statsText)
 
     const opt0 = this.buildOptionText(0)
     const opt1 = this.buildOptionText(1)
@@ -115,6 +144,17 @@ export class PauseModal {
     }
   }
 
+  /** Update the statistics text (call each time the game is paused). */
+  setStats(stats: PauseStats): void {
+    this.statsText.text = formatPauseStats(stats).join('\n')
+    this.layoutStats()
+  }
+
+  private layoutStats(): void {
+    this.statsText.x = Math.floor((this.viewW - this.statsText.width) / 2)
+    this.statsText.y = Math.floor(this.viewH * 0.35) + 56
+  }
+
   /** Set which option is currently highlighted. */
   setSelection(index: number): void {
     this.selectedIndex = index
@@ -134,6 +174,8 @@ export class PauseModal {
    * @param h - Viewport height in pixels
    */
   resize(w: number, h: number): void {
+    this.viewW = w
+    this.viewH = h
     // Redraw full-viewport background
     this.background.clear()
     this.background.rect(0, 0, w, h)
@@ -143,9 +185,11 @@ export class PauseModal {
     this.titleText.x = Math.floor((w - this.titleText.width) / 2)
     this.titleText.y = Math.floor(h * 0.35)
 
-    // Stack options below the title with generous spacing
+    this.layoutStats()
+
+    // Stack options below the stats block (3 lines of 18px text) with generous spacing
     const optionSpacing = 52
-    const optionsTop = Math.floor(h * 0.52)
+    const optionsTop = Math.max(Math.floor(h * 0.52), Math.floor(h * 0.35) + 56 + 3 * 24 + 32)
 
     for (let i = 0; i < this.optionTexts.length; i++) {
       const t = this.optionTexts[i]!

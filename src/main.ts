@@ -15,7 +15,7 @@ import { Container, RendererType, BlurFilter } from 'pixi.js'
 import type { Filter } from 'pixi.js'
 
 // Engine
-import { createGameState, updateGameState } from './engine/gameState.js'
+import { createGameState, updateGameState, lockedPieceCount } from './engine/gameState.js'
 import { freshGame, tickGame } from './engine/restart.js'
 import { BOARD_COLS, BOARD_ROWS } from './engine/board.js'
 
@@ -488,6 +488,7 @@ async function main(): Promise<void> {
       // Game just transitioned into pause — show blur and modal
       pauseSelectedIndex = 0
       applyPauseBlur()
+      pauseModal.setStats({ playedMs: state.playedMs, pieces: lockedPieceCount(state) })
       pauseModal.show(pauseSelectedIndex)
       // Attach key listener; guard against double-attach
       if (removePauseKeyListener === null) {
