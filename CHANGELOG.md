@@ -4,6 +4,7 @@ Every pull request adds a line under **Unreleased** saying what changed for play
 
 ## Unreleased
 
+- New synthwave look: animated horizon-grid background with a sun, neon magenta/cyan/violet menus, HUD, pause and game-over screens, retro type and a neon piece palette; gameplay is unchanged.
 - The pause menu now shows your game stats: TIME played (mm:ss, pause time excluded), PIECES placed and PIECES PER MINUTE (PPM), refreshed every time you pause; they reset on RESTART.
 - Lock a T piece with a rotation into a tight slot (3 of its 4 corners filled) for a T-SPIN bonus, and chain Tetrises or T-Spin line clears for a x1.5 Back-to-Back bonus; "T-SPIN" and "B2B" appear briefly beside the board.
 - Clear lines with consecutive pieces to earn increasing combo bonuses and briefly see your streak beside the board.

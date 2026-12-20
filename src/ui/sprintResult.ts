@@ -8,8 +8,9 @@
 
 import { Container, Graphics, Text, TextStyle } from 'pixi.js'
 import { formatTime } from '../storage/sprintTime.js'
+import { SW, FONT_FAMILY as SW_FONT } from '../theme/synthwave.js'
 
-const FONT_FAMILY = 'monospace'
+const FONT_FAMILY = SW_FONT
 
 export interface SprintResultInfo {
   /** Final time in ms, or null on top-out (no time). */
@@ -49,13 +50,13 @@ export class SprintResultOverlay {
     this.panelRoot.addChild(this.background)
     this.titleText = new Text({
       text: '',
-      style: new TextStyle({ fontSize: 44, fontWeight: 'bold', fill: 0xffffff, fontFamily: FONT_FAMILY }),
+      style: new TextStyle({ fontSize: 44, fontWeight: 'bold', fill: SW.magenta, fontFamily: FONT_FAMILY }),
     })
     this.titleText.anchor.set(0.5, 0)
     this.panelRoot.addChild(this.titleText)
     this.bodyText = new Text({
       text: '',
-      style: new TextStyle({ fontSize: 26, fill: 0xaaaaff, fontFamily: FONT_FAMILY, align: 'center' }),
+      style: new TextStyle({ fontSize: 26, fill: SW.cyan, fontFamily: FONT_FAMILY, align: 'center' }),
     })
     this.bodyText.anchor.set(0.5, 0)
     this.panelRoot.addChild(this.bodyText)
@@ -109,7 +110,7 @@ export class SprintResultOverlay {
     const { w, h } = this
     this.background.clear()
     this.background.rect(0, 0, w, h)
-    this.background.fill({ color: 0x0d0d1a, alpha: 0.88 })
+    this.background.fill({ color: SW.panelDark, alpha: 0.88 })
     this.titleText.x = w / 2
     this.titleText.y = h * 0.25
     this.bodyText.x = w / 2
@@ -125,7 +126,7 @@ export class SprintResultOverlay {
     btn.addChild(new Graphics())
     const txt = new Text({
       text: label,
-      style: new TextStyle({ fontSize: 22, fontWeight: 'bold', fill: 0xffffff, fontFamily: FONT_FAMILY }),
+      style: new TextStyle({ fontSize: 22, fontWeight: 'bold', fill: SW.text, fontFamily: FONT_FAMILY }),
     })
     txt.anchor.set(0.5)
     btn.addChild(txt)
@@ -136,8 +137,10 @@ export class SprintResultOverlay {
     const bg = btn.children[0] as Graphics
     const bw = Math.max(160, Math.min(300, this.w * 0.4))
     bg.clear()
+    bg.roundRect(-bw / 2 - 2, -28, bw + 4, 56, 10)
+    bg.fill({ color: SW.magenta, alpha: 0.9 })
     bg.roundRect(-bw / 2, -26, bw, 52, 8)
-    bg.fill({ color: 0x1a1a3a, alpha: 0.9 })
+    bg.fill({ color: SW.panel, alpha: 0.95 })
     btn.x = x
     btn.y = y
   }
